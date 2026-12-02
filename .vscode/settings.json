@@ -3,7 +3,7 @@
     "*.cs": "csharp"
   },
   "editor.semanticHighlighting.enabled": true,
-  "dotnet.defaultSolution": "Calopset.sln",
+  "dotnet.defaultSolution": "Psita.sln",
   "files.watcherExclude": {
     "**/.godot/**": true,
     "**/.work/**": true,

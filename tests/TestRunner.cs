@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
-namespace Calopset.Tests;
+namespace Psita.Tests;
 
 /// <summary>Executa os testes de regras e de interface com dados isolados.</summary>
 public partial class TestRunner : Node
@@ -30,7 +30,7 @@ public partial class TestRunner : Node
             game.SetProcess(false);
             game.SavePath = context.WorkPath("ui-save.json");
             game.ResetGame();
-            OS.SetEnvironment("CALOPSET_SAVE_PATH", game.SavePath);
+            OS.SetEnvironment("PSITA_SAVE_PATH", game.SavePath);
 
             // Os testes de estado rodam sem montar as telas.
             if (suite is "state" or "all")
@@ -41,6 +41,7 @@ public partial class TestRunner : Node
                 await context.AwaitFrames(1);
                 var scene = GD.Load<PackedScene>("res://scenes/main.tscn");
                 var main = scene.Instantiate<Main>();
+                context.Expect(main.Name == "Psita", "cena principal mantém a identidade Psita");
                 GetTree().Root.AddChild(main);
                 await context.AwaitFrames();
                 context.Expect(main.IsInsideTree(), "cena principal entrou na árvore");
@@ -60,7 +61,7 @@ public partial class TestRunner : Node
             context.Expect(false, "exceção no runner: " + error);
         }
         // O código de saída permite detectar falhas pelo CMD ou por outro processo.
-        GD.Print($"CALOPSET C#: {context.Checks} verificações; {context.Failures} falhas.");
+        GD.Print($"PSITA C#: {context.Checks} verificações; {context.Failures} falhas.");
         GetTree().Quit(context.Failures == 0 ? 0 : 1);
     }
 }

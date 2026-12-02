@@ -1,6 +1,6 @@
-# CALOPSET
+# PSITA
 
-Pet virtual de calopsita em **Godot 4.7.2 com suporte a .NET**, com toda a lógica do jogo e todos os testes em **C#**. O projeto `Calopset.csproj` compila para **`net10.0`**, usa o SDK **.NET 10 LTS** e mantém o renderizador Compatibility.
+Pet virtual de calopsita em **Godot 4.7.2 com suporte a .NET**, com toda a lógica do jogo e todos os testes em **C#**. O projeto `Psita.csproj` usa **`net10.0` no computador** e seleciona **`net9.0` ao exportar para Android**, conforme os modelos desta versão do Godot. O launcher usa o SDK **.NET 10 LTS** e o jogo mantém o renderizador Compatibility.
 
 ## Executar
 
@@ -12,9 +12,11 @@ project.cmd editor
 project.cmd build
 project.cmd test
 project.cmd capture
+project.cmd export-android
+project.cmd install-android
 ```
 
-`editor` abre o projeto, `run` executa o jogo, `build` compila o C#, `test` executa as suítes sem janela e `capture` renderiza as verificações visuais e salva imagens em `.work/`. Sem argumentos, a ação é `run`. Todas as ações compilam o projeto antes de prosseguir. A entrada `project.cmd` chama diretamente o .NET e o launcher C# em `tools/Launcher/`, sem depender do PowerShell ou alterar a política de execução de scripts do Windows. Regras, telas, áudio e testes também são implementados em C#.
+`editor` abre o projeto, `run` executa o jogo, `build` compila o C#, `test` executa as suítes sem janela e `capture` renderiza as verificações visuais e salva imagens em `.work/`. `export-android` gera o APK de teste em `build/android/psita-debug.apk`; `install-android` também o instala e abre no aparelho autorizado. Sem argumentos, a ação é `run`. Todas as ações compilam o projeto antes de prosseguir. A entrada `project.cmd` chama diretamente o .NET e o launcher C# em `tools/Launcher/`, sem depender do PowerShell ou alterar a política de execução de scripts do Windows. Regras, telas, áudio e testes também são implementados em C#.
 
 Neste ambiente, o SDK oficial **10.0.404** está em `.work/dotnet/`, com o pacote conferido por SHA-512, e o caminho do Godot .NET local está em `.work/development.json`. Essas configurações locais não precisam ser copiadas para outro computador.
 
@@ -24,7 +26,7 @@ Em outro ambiente, instale o **SDK .NET 10** e o **Godot 4.7.2 .NET**. O launche
 project.cmd editor --godot "C:\Godot\Godot_mono.exe"
 ```
 
-O auxiliar antigo `tools/Project.ps1` permanece disponível para ambientes onde scripts PowerShell já são permitidos. Para argumentos adicionais do Godot, use `--`, por exemplo `project.cmd run -- --headless --quit-after 5`.
+Para argumentos adicionais do Godot, use `--`, por exemplo `project.cmd run -- --headless --quit-after 5`.
 
 Com o editor aberto, aguarde a importação dos recursos e pressione **F5**. Escolha um nome, aqueça o ovo três vezes e cuide do filhote. **Ovo e filhote são as únicas fases ativas.** O filhote usa os sprites de humor da calopsita adulta e o alinhamento original dos acessórios; o ovo mantém sua própria arte.
 
@@ -55,6 +57,8 @@ O progresso é salvo após ações, a cada dez segundos e ao sair/pausar. O arqu
 
 O formato continua sendo **JSON versão 1**, compatível com os salvamentos e backups da implementação anterior deste projeto Godot. A migração para C# preserva os nomes dos campos e as regras de validação. Progresso antigo com a fase adulta é carregado como filhote, preservando moedas, estoque, crescimento e histórico de conquistas.
 
+A marca, os namespaces e o assembly agora usam PSITA/Psita. A pasta de dados antiga e o identificador Android `com.calopset.game` foram mantidos para continuar os saves e atualizar o aplicativo já instalado. `PSITA_SAVE_PATH` é a variável preferida; `CALOPSET_SAVE_PATH` continua aceita por compatibilidade.
+
 Em **Ajuda → Exportar backup**, guarde uma cópia JSON onde preferir. **Restaurar backup** valida o arquivo e pede confirmação antes de substituir o progresso. Arquivos inválidos são recusados; quando o save principal está corrompido, o jogo tenta recuperar a cópia automática. Se ambas falharem, preserva os arquivos até uma ação explícita de criar, restaurar ou reiniciar. **Recomeçar com outro ovo** também exige confirmação.
 
 ## Testar pela linha de comando
@@ -68,6 +72,14 @@ project.cmd capture
 
 O ponto de entrada é a cena **`tests/TestRunner.tscn`**, associada a `tests/TestRunner.cs`. Ela aceita os argumentos de usuário **`--suite=state`**, **`--suite=ui`** e **`--suite=all`**, informados após o separador `--` do Godot. `test` seleciona `all` com `--headless`; `capture` seleciona `ui` com renderização.
 
-As suítes usam progresso isolado e acionam os controles por código C#, sem controlar mouse ou tela. A variável de ambiente `CALOPSET_SAVE_PATH` permite redirecionar o arquivo de progresso durante outras verificações. As capturas programáticas ficam em `.work/ui-*.png`.
+As suítes usam progresso isolado e acionam os controles por código C#, sem controlar mouse ou tela. A variável de ambiente `PSITA_SAVE_PATH` permite redirecionar o arquivo de progresso durante outras verificações. As capturas programáticas ficam em `.work/ui-*.png`.
 
-As regras e a relação RF01–RF13 estão em [docs/REQUISITOS.md](docs/REQUISITOS.md). A validação em dispositivo Android real ainda não foi executada: não há dispositivo/SDK configurado para essa etapa. Nenhum APK foi validado.
+As regras e a relação RF01–RF13 estão em [docs/REQUISITOS.md](docs/REQUISITOS.md). A exportação e o teste no aparelho são descritos em [docs/ANDROID.md](docs/ANDROID.md). Gerar um APK não comprova o funcionamento em um dispositivo físico; essa validação exige um aparelho conectado.
+
+## Android pelo CMD
+
+Na raiz do projeto, `project.cmd export-android` compila e exporta um APK de depuração assinado. Para instalar, ative a depuração USB no celular, conecte-o ao computador, aceite a autorização e execute `project.cmd install-android`. O comando atualiza o aplicativo preservando seus dados; ele não desinstala uma versão existente. Se houver mais de um aparelho autorizado, use `project.cmd install-android --device SERIAL`.
+
+O SDK Android local fica em `.work/android-sdk/`. Neste computador, o JDK Microsoft 21 já instalado é selecionado pela propriedade `javaSdk` de `.work/development.json`; o Godot aceita JDK 17 ou superior e recomenda 17. Caminhos alternativos podem ser definidos nas propriedades `androidSdk` e `javaSdk`. As variáveis `JAVA_HOME`, `ANDROID_HOME` e `ANDROID_SDK_ROOT` são aplicadas apenas aos processos abertos pelo launcher. Os caminhos usados no editor Godot também devem apontar para essas ferramentas, conforme [docs/ANDROID.md](docs/ANDROID.md). Abra o editor com `project.cmd editor` para que ele herde o SDK .NET usado pelo projeto.
+
+Se o Windows exibir **“Uma política de Controle de Aplicativo bloqueou este arquivo”** ao carregar o launcher, a execução depende da aprovação desse aplicativo na política do computador. Alterar o nome do projeto ou recompilar não concede essa aprovação. A compilação e a exportação pelo SDK/Godot oficiais continuam disponíveis; nenhuma política de proteção é alterada pelo projeto.

@@ -1,7 +1,7 @@
 using System;
 using Godot;
 
-namespace Calopset;
+namespace Psita;
 
 /// <summary>Exibe o pet, seus humores e acessórios.</summary>
 public partial class PetPortrait : Control

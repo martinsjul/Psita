@@ -2,7 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 
-namespace Calopset;
+namespace Psita;
 
 /// <summary>Monta as telas e liga a interface ao estado do jogo.</summary>
 public partial class Main : Control
@@ -115,7 +115,7 @@ public partial class Main : Control
 		_back.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
 		_back.AddThemeFontSizeOverride("font_size", 26);
 		_headerRow.AddChild(_back);
-		_brand = UiKit.Label("CALOPSET", 20, UiKit.PrimaryDark);
+		_brand = UiKit.Label("PSITA", 20, UiKit.PrimaryDark);
 		_brand.VerticalAlignment = VerticalAlignment.Center;
 		_brand.AutowrapMode = TextServer.AutowrapMode.Off;
 		_headerRow.AddChild(_brand);
@@ -737,11 +737,11 @@ public partial class Main : Control
 			Name = "BackupFileDialog", Access = FileDialog.AccessEnum.Filesystem,
 			FileMode = exporting ? FileDialog.FileModeEnum.SaveFile : FileDialog.FileModeEnum.OpenFile,
 			Title = exporting ? "Exportar backup" : "Restaurar backup",
-			Filters = new[] { "*.json ; Backup CALOPSET" },
+			Filters = new[] { "*.json ; Backup PSITA" },
 			CurrentDir = OS.GetSystemDir(OS.SystemDir.Documents)
 		};
 		if (string.IsNullOrEmpty(dialog.CurrentDir)) dialog.CurrentDir = OS.GetUserDataDir();
-		if (exporting) dialog.CurrentFile = "calopset-backup.json";
+		if (exporting) dialog.CurrentFile = "psita-backup.json";
 		dialog.FileSelected += path =>
 		{
 			if (exporting) Game.ExportBackup(path);
@@ -876,9 +876,9 @@ public partial class Main : Control
 		}
 		else if (Game.Data.Stage == "filhote")
 		{
-			percentage = Game.Data.Growth / 60.0 * 100;
+			percentage = Game.Data.Growth / (double)Catalog.GrowthLimit * 100;
 			// text = $"{Game.Data.Growth / 10} de 6 cuidados para crescer · {RoundI(percentage)}%";
-			text = Game.Data.Growth >= 60 ? "Crescimento completo. Continue cuidando do seu filhote!"
+			text = Game.Data.Growth >= Catalog.GrowthLimit ? "Crescimento completo. Continue cuidando do seu filhote!"
 				: $"Crescimento · {RoundI(percentage)}% · {Game.Data.Growth / 10} de 6 cuidados";
 		}
 		_progress!.Value = percentage;

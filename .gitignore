@@ -17,6 +17,7 @@ obj/
 *.csproj.user
 
 # Exported builds
+build/
 builds/
 *.apk
 *.aab

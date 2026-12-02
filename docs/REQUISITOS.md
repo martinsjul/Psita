@@ -1,6 +1,6 @@
-# Requisitos e regras do CALOPSET
+# Requisitos e regras do PSITA
 
-Este documento relaciona RF01–RF13 do relatório fornecido à implementação em Godot 4.7.2 .NET, com lógica e testes exclusivamente em C#. O projeto `Calopset.csproj` usa `net10.0` e requer o SDK .NET 10. As decisões visuais consideram o conteúdo atual de `CALOPSET_v2.zip`; as imagens antigas do Word não definem a interface. Os números abaixo especificam as regras finais do jogo e ficam centralizados em `scripts/data/Catalog.cs`; o modelo do progresso está em `scripts/data/GameData.cs`.
+Este documento relaciona RF01–RF13 do relatório fornecido à implementação em Godot 4.7.2 .NET, com lógica e testes exclusivamente em C#. O projeto `Psita.csproj` usa `net10.0` no computador e `net9.0` no Android, com SDK .NET 10. As decisões visuais consideram o conteúdo atual de `CALOPSET_v2.zip`; as imagens antigas do Word não definem a interface. Os números abaixo especificam as regras finais do jogo e ficam centralizados em `scripts/data/Catalog.cs`; o modelo do progresso está em `scripts/data/GameData.cs`.
 
 ## Mapeamento funcional
 
@@ -98,6 +98,6 @@ Somente o ovo usa recorte de transparência com `AtlasTexture` em tempo de execu
 
 `tests/StateTests.cs` verifica as regras, economia, limites, persistência, recuperação de corrupção, importação e migração da fase adulta legada. `tests/UiTests.cs` exercita os controles e fluxos reais da interface e verifica layouts em diferentes tamanhos, além dos sprites e acessórios do filhote. O runner C# é `tests/TestRunner.cs`, carregado pela cena `tests/TestRunner.tscn`, com seleção por `--suite=state`, `--suite=ui` ou `--suite=all` nos argumentos de usuário do Godot.
 
-Na raiz do projeto, `./tools/Project.ps1 -Action Build` compila o C#, `-Action Test` executa todas as suítes sem janela e `-Action Capture` renderiza a suíte visual. `-Action Editor` e `-Action Run` abrem o editor ou o jogo. Os parâmetros opcionais `-DotnetPath` e `-GodotPath` selecionam os executáveis; o Godot também pode ser indicado pela variável `GODOT4`. O script PowerShell serve apenas para iniciar ferramentas de desenvolvimento: toda a lógica do jogo e dos testes permanece em C#. As verificações usam dados isolados e capturas geradas por código, sem automação de mouse ou tela.
+Na raiz do projeto, use pelo CMD `project.cmd build` para compilar, `project.cmd test` para as suítes sem janela e `project.cmd capture` para as verificações visuais. `project.cmd editor` e `project.cmd run` abrem o editor ou o jogo. `project.cmd export-android` gera o APK; `project.cmd install-android` instala e abre no aparelho autorizado. O launcher, a lógica e os testes usam C#. As verificações usam dados isolados e capturas geradas por código, sem automação de mouse ou tela.
 
-O projeto está configurado para tela em retrato e renderizador Compatibility. **A execução em dispositivo Android real ainda não foi validada**, pois essa etapa depende de dispositivo e SDK configurados. As verificações locais não comprovam instalação, ciclo de vida, áudio ou permissões em um aparelho Android.
+O projeto está configurado para tela em retrato e renderizador Compatibility. O APK Android ARM64 foi exportado com os modelos .NET 4.7.2 e teve assinatura, alinhamento de 16 KB e manifesto verificados. O SDK está configurado. **A execução em dispositivo Android real ainda não foi validada**, pois nenhum aparelho autorizado estava conectado. As verificações locais não comprovam instalação, ciclo de vida, áudio ou permissões em um aparelho Android. O procedimento está em `docs/ANDROID.md`.

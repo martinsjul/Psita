@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
 
-namespace Calopset;
+namespace Psita;
 
 /// <summary>Guarda o progresso com os mesmos nomes de campo do save original.</summary>
 public sealed class GameData

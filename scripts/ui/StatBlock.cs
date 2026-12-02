@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-namespace Calopset;
+namespace Psita;
 
 /// <summary>Exibe os valores e as barras de bem-estar.</summary>
 public partial class StatBlock : VBoxContainer

@@ -10,7 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Calopset;
+namespace Psita;
 
 /// <summary>Controla as regras do jogo e o salvamento do progresso.</summary>
 public partial class GameManager : Node
@@ -20,8 +20,9 @@ public partial class GameManager : Node
     [Signal] public delegate void FeedbackEventHandler(string message);
     [Signal] public delegate void SavedEventHandler(bool success);
 
-    // Define o caminho padrão e os limites aceitos nos arquivos salvos.
+    // Mantém o caminho legado para abrir o progresso existente.
     private const string DefaultSavePath = "user://calopset/progress.json";
+    // Define os limites aceitos nos arquivos salvos.
     private const int MaxSavedInteger = 1_000_000_000;
     private const int MaxSnapshotBytes = 1024 * 1024;
     private static readonly Regex RepeatedSpaces = new(" +", RegexOptions.CultureInvariant);
@@ -60,7 +61,10 @@ public partial class GameManager : Node
     // Escolhe o caminho do save e carrega o progresso inicial.
     public override void _Ready()
     {
-        string environmentPath = OS.GetEnvironment("CALOPSET_SAVE_PATH");
+        string environmentPath = OS.GetEnvironment("PSITA_SAVE_PATH");
+        // Aceita auxiliares antigos sem mudar o arquivo do jogador.
+        if (string.IsNullOrEmpty(environmentPath))
+            environmentPath = OS.GetEnvironment("CALOPSET_SAVE_PATH");
         if (!string.IsNullOrEmpty(environmentPath) && SavePath == DefaultSavePath)
             SavePath = environmentPath;
         if (AutoLoadEnabled)
@@ -363,7 +367,7 @@ public partial class GameManager : Node
     public double GetGrowthPercent() => Data.Stage switch
     {
         // "adulto" => 100.0,
-        "filhote" => Math.Clamp(Data.Growth / (double)Catalog.GrowthToAdult * 100.0, 0.0, 100.0),
+        "filhote" => Math.Clamp(Data.Growth / (double)Catalog.GrowthLimit * 100.0, 0.0, 100.0),
         _ => Data.Warmth
     };
 
@@ -450,7 +454,7 @@ public partial class GameManager : Node
     {
         GameData? imported = ReadSnapshot(path);
         if (imported is null)
-            return Reject("Esse arquivo não é um backup válido do CALOPSET. O progresso atual foi mantido.");
+            return Reject("Esse arquivo não é um backup válido do PSITA. O progresso atual foi mantido.");
         // Guarda o estado anterior para recuperá-lo se a gravação falhar.
         GameData previous = Data.Clone();
         bool previouslyBlocked = _saveBlockedAfterLoadFailure;
@@ -486,7 +490,7 @@ public partial class GameManager : Node
     private void AfterCare(string mood)
     {
         IncrementCounter("care");
-        Data.Growth = Math.Min(Catalog.GrowthToAdult, Data.Growth + 10);
+        Data.Growth = Math.Min(Catalog.GrowthLimit, Data.Growth + 10);
         _temporaryMood = mood;
         _temporaryRemaining = mood.Length > 0 ? Catalog.CareReactionSeconds : 0.0;
         _temporaryClockUsec = Time.GetTicksUsec();
@@ -658,7 +662,7 @@ public partial class GameManager : Node
             || !TryObject(source, "inventory", out JsonElement inventory)
             || !TryObject(source, "rewards", out JsonElement rewards)
             || !TryNumber(source, "warmth", 0.0, 100.0, out double warmth)
-            || !TryInteger(source, "growth", 0, Catalog.GrowthToAdult, out int growth)
+            || !TryInteger(source, "growth", 0, Catalog.GrowthLimit, out int growth)
             || !TryNumber(source, "last_tick", 0.0, double.MaxValue, out double lastTick))
             return null;
 

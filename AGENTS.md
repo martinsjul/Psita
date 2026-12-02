@@ -1,7 +1,7 @@
-# Desenvolvimento do CALOPSET
+# Desenvolvimento do PSITA
 
 - Escrever todo o código do jogo e dos testes em C#. Não adicionar GDScript.
-- Usar Godot com suporte a .NET e manter o projeto Calopset.csproj.
+- Usar Godot com suporte a .NET e manter o projeto Psita.csproj.
 - Trabalhar pelos arquivos e pela linha de comando, sem controlar tela ou mouse.
 - Manter somente ovo e filhote como fases ativas. Preservar comentados o código da transição para adulta e a conquista grownUp.
 - Na fase filhote, usar os sprites de humor da calopsita adulta e o alinhamento original dos acessórios. Preservar todas as artes recebidas.

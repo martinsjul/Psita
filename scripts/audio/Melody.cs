@@ -1,7 +1,7 @@
 using System;
 using Godot;
 
-namespace Calopset;
+namespace Psita;
 
 /// <summary>Gera a melodia da atividade Música.</summary>
 public partial class Melody : AudioStreamPlayer

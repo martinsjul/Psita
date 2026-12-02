@@ -1,4 +1,4 @@
-Arte original do projeto CALOPSET.
+Arte original do projeto PSITA.
 
 pets/: sprites PNG recebidos, sem redesenho ou alteração dos pixels.
 icons/: ícones PNG recebidos e SVG extraídos literalmente do protótipo HTML.
@@ -20,4 +20,5 @@ representar as necessidades atuais do filhote.
 
 Barras, cartões, botões e fundos são controles nativos do Godot, montados em
 scripts/ui/UiKit.cs, scripts/ui/StatBlock.cs e scripts/ui/Main.cs. Toda a lógica
-do jogo e dos testes está em C#, no Godot 4.7.2 .NET com SDK .NET 10 (net10.0).
+do jogo e dos testes está em C#, no Godot 4.7.2 .NET com SDK .NET 10,
+usando net10.0 no computador e net9.0 na exportação Android.

@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://cpwb5yvvivbm2" path="res://scripts/ui/Main.cs" id="1_main"]
 
-[node name="Calopset" type="Control" unique_id=249376929]
+[node name="Psita" type="Control" unique_id=249376929]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

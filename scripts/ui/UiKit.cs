@@ -1,9 +1,9 @@
 using System;
 using Godot;
 
-namespace Calopset;
+namespace Psita;
 
-/// <summary>Cria controles nativos com a paleta do CALOPSET.</summary>
+/// <summary>Cria controles nativos com a paleta do PSITA.</summary>
 public static class UiKit
 {
     // Centraliza as cores usadas nas telas.

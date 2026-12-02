@@ -1,11 +1,14 @@
 <Project Sdk="Godot.NET.Sdk/4.7.2">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- Usa o runtime compatível com os modelos Android do Godot. -->
+    <TargetFramework Condition=" '$(GodotTargetPlatform)' == 'android' ">net9.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
+    <UseSharedCompilation>false</UseSharedCompilation>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <RootNamespace>Calopset</RootNamespace>
-    <AssemblyName>Calopset</AssemblyName>
+    <RootNamespace>Psita</RootNamespace>
+    <AssemblyName>Psita</AssemblyName>
     <DefaultItemExcludes>$(DefaultItemExcludes);.work/**;.reference-review/**;art/**;tools/Launcher/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

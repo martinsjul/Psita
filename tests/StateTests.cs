@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using GFile = Godot.FileAccess;
 
-namespace Calopset.Tests;
+namespace Psita.Tests;
 
 /// <summary>Verifica as regras do jogo sem depender das telas.</summary>
 public static class StateTests
@@ -36,12 +36,12 @@ public static class StateTests
         {
             // Continua nos outros casos mesmo quando um deles lança uma exceção.
             var start = _context.Checks;
-            foreach (var test in new Action[] { CreationAndHatching, NameCharacters, CareAndEvolution, PurchaseAndAccessory, Rewards, TimeAndMoods, TemporaryReactions, TemporaryReactionRealClock, ChickMoodSprites, PersistenceAndBackup, LegacyVersionOneFixture, InvalidBackups, CorruptSavePreservation })
+            foreach (var test in new Action[] { ProjectIdentityAndSavePaths, CreationAndHatching, NameCharacters, CareAndEvolution, PurchaseAndAccessory, Rewards, TimeAndMoods, TemporaryReactions, TemporaryReactionRealClock, ChickMoodSprites, PersistenceAndBackup, LegacyVersionOneFixture, InvalidBackups, CorruptSavePreservation })
             {
                 try { test(); }
                 catch (Exception error) { Expect(false, test.Method.Name + ": " + error); }
             }
-            GD.Print($"CALOPSET estado C#: {_context.Checks - start} verificações.");
+            GD.Print($"PSITA estado C#: {_context.Checks - start} verificações.");
         }
 
         // Reaproveita a contagem de falhas e a pasta isolada do teste.
@@ -81,6 +81,71 @@ public static class StateTests
 
         // Permite adulterar um campo do save sem reconstruir todo o arquivo.
         private static JsonObject DataJson(GameData data) => JsonSerializer.SerializeToNode(data)!.AsObject();
+
+        // Confere a nova identidade sem perder os caminhos e os arquivos antigos.
+        private void ProjectIdentityAndSavePaths()
+        {
+            Expect(ProjectSettings.GetSetting("application/config/name").AsString() == "PSITA", "Godot usa o nome PSITA");
+            Expect(ProjectSettings.GetSetting("dotnet/project/assembly_name").AsString() == "Psita"
+                && typeof(GameManager).Assembly.GetName().Name == "Psita", "Godot carrega o assembly Psita");
+            Expect(typeof(GameManager).Namespace == "Psita" && typeof(StateTests).Namespace == "Psita.Tests", "jogo e testes usam o namespace Psita");
+            // Resolve o endereço antigo sem ler nem gravar o progresso do jogador.
+            string platform = OS.GetName();
+            if (platform is "Windows" or "macOS" or "Linux" or "FreeBSD" or "NetBSD" or "OpenBSD" or "BSD")
+            {
+                string godotDirectory = platform is "Windows" or "macOS" ? "Godot" : "godot";
+                string expectedDirectory = Path.GetFullPath(Path.Combine(OS.GetDataDir(), godotDirectory, "app_userdata", "CALOPSET"));
+                var comparison = platform == "Windows" ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                Expect(string.Equals(Path.GetFullPath(OS.GetUserDataDir()), expectedDirectory, comparison),
+                    "renomear o jogo mantém o diretório de dados desktop anterior");
+                Expect(string.Equals(Path.GetFullPath(ProjectSettings.GlobalizePath("user://calopset/progress.json")),
+                    Path.Combine(expectedDirectory, "calopset", "progress.json"), comparison),
+                    "user:// continua resolvendo o mesmo arquivo de progresso legado");
+            }
+            string primaryPath = PathFor("preferred-save.json");
+            string legacyPath = PathFor("legacy-environment-save.json");
+            var fixture = JsonNode.Parse(File.ReadAllText(ProjectSettings.GlobalizePath("res://tests/fixtures/progress-v1.json")))!.AsObject();
+            fixture["name"] = "Preferida";
+            fixture["coins"] = 278;
+            WriteJson(primaryPath, fixture);
+            fixture["name"] = "Legada";
+            fixture["coins"] = 389;
+            WriteJson(legacyPath, fixture);
+            bool hadPrimary = OS.HasEnvironment("PSITA_SAVE_PATH");
+            bool hadLegacy = OS.HasEnvironment("CALOPSET_SAVE_PATH");
+            string previousPrimary = OS.GetEnvironment("PSITA_SAVE_PATH");
+            string previousLegacy = OS.GetEnvironment("CALOPSET_SAVE_PATH");
+            var games = new List<GameManager>();
+            try
+            {
+                // A variável nova prevalece; a antiga continua abrindo saves legados.
+                OS.SetEnvironment("PSITA_SAVE_PATH", primaryPath);
+                OS.SetEnvironment("CALOPSET_SAVE_PATH", legacyPath);
+                var preferred = new GameManager { AutosaveEnabled = false };
+                games.Add(preferred);
+                Expect(preferred.SavePath == "user://calopset/progress.json", "caminho padrão mantém a subpasta dos saves antigos");
+                preferred._Ready();
+                Expect(preferred.SavePath == primaryPath && preferred.Data.Name == "Preferida" && preferred.Data.Coins == 278,
+                    "PSITA_SAVE_PATH tem prioridade e carrega o arquivo escolhido");
+                Expect(preferred.Data.Stage == "filhote" && preferred.Data.Growth == 60
+                    && preferred.Data.Rewards["grownUp"].Claimed && preferred.Data.Counters["adulthood"] == 1,
+                    "novo nome preserva crescimento e histórico do save adulto legado");
+                OS.UnsetEnvironment("PSITA_SAVE_PATH");
+                var legacy = new GameManager { AutosaveEnabled = false };
+                games.Add(legacy);
+                legacy._Ready();
+                Expect(legacy.SavePath == legacyPath && legacy.Data.Name == "Legada" && legacy.Data.Coins == 389
+                    && legacy.Data.Stage == "filhote", "CALOPSET_SAVE_PATH continua disponível como alternativa");
+            }
+            finally
+            {
+                foreach (var game in games) game.Free();
+                if (hadPrimary) OS.SetEnvironment("PSITA_SAVE_PATH", previousPrimary);
+                else OS.UnsetEnvironment("PSITA_SAVE_PATH");
+                if (hadLegacy) OS.SetEnvironment("CALOPSET_SAVE_PATH", previousLegacy);
+                else OS.UnsetEnvironment("CALOPSET_SAVE_PATH");
+            }
+        }
 
         // Confere criação, três aquecimentos e reinício do progresso.
         private void CreationAndHatching()

@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using GFile = Godot.FileAccess;
 
-namespace Calopset.Tests;
+namespace Psita.Tests;
 
 /// <summary>Verifica as telas acionando os sinais dos controles reais.</summary>
 public sealed class UiTests
@@ -16,7 +16,7 @@ public sealed class UiTests
     private readonly Main _main;
     private readonly GameManager _game;
     private readonly TestContext _context;
-    private GameData _adultState = GameManager.InitialData();
+    private GameData _grownChickState = GameManager.InitialData();
     private string _layoutContext = "";
     private static readonly string[] StatKeys = { "fome", "higiene", "energia", "felicidade" };
 
@@ -32,6 +32,9 @@ public sealed class UiTests
     public async Task Run()
     {
         var firstCheck = _context.Checks;
+        var header = Find("Header");
+        Expect(header != null && header.FindChildren("*", "Label", true, false).OfType<Label>()
+            .Any(label => label.IsVisibleInTree() && label.Text == "PSITA"), "cabeçalho exibe a marca PSITA");
         Expect(Catalog.StageOrder.SequenceEqual(new[] { "ovo", "filhote" }), "somente ovo e filhote estão ativos");
         Expect(Catalog.Rewards.Count == 6 && !Catalog.Rewards.ContainsKey("grownUp"), "seis conquistas ativas sem prêmio de adulta");
         await Resize(new Vector2I(480, 900));
@@ -44,10 +47,10 @@ public sealed class UiTests
         await ToastFeedback();
         await RealTimeBathReaction();
         await FloatingArt();
-        _adultState = _game.Data.Clone();
+        _grownChickState = _game.Data.Clone();
         await LayoutsAndCaptures();
         await ResetConfirmation();
-        GD.Print($"CALOPSET interface C#: {_context.Checks - firstCheck} verificações.");
+        GD.Print($"PSITA interface C#: {_context.Checks - firstCheck} verificações.");
     }
 
     // Agrupa asserções, busca de controles e espera de atualização.
@@ -514,7 +517,7 @@ public sealed class UiTests
                 }
                 Expect(returned && elapsed >= 1.9 && elapsed <= 2.25,
                     $"{description}: sprite e texto voltam ao sono em dois segundos reais ({elapsed:0.000}s)");
-                GD.Print($"CALOPSET banho: retorno em {elapsed:0.000}s (escala {scenario.Scale}; limite {scenario.Fps} FPS).");
+                GD.Print($"PSITA banho: retorno em {elapsed:0.000}s (escala {scenario.Scale}; limite {scenario.Fps} FPS).");
                 Expect(_game.GetMood() == "cansado", description + ": estado atual continua com energia baixa");
             }
         }
@@ -605,7 +608,7 @@ public sealed class UiTests
             portrait.SetProcess(originalProcessing);
         }
         Expect(hashes.Count >= 12, "flutuação renderiza pelo menos doze posições distintas em dezessete passos");
-        GD.Print($"CALOPSET flutuação: {hashes.Count} imagens distintas em 17 passos de 0,125 pixel.");
+        GD.Print($"PSITA flutuação: {hashes.Count} imagens distintas em 17 passos de 0,125 pixel.");
     }
 
     // O aviso deve permanecer entre cabeçalho e menu, com texto dentro do painel.
@@ -655,7 +658,7 @@ public sealed class UiTests
         foreach (var dimensions in new[] { new Vector2I(480, 900), new Vector2I(320, 640), new Vector2I(720, 1280), new Vector2I(900, 600) })
         {
             await Resize(dimensions);
-            _game.Data = _adultState.Clone();
+            _game.Data = _grownChickState.Clone();
             foreach (var destination in new[] { "home", "feed", "care", "rest", "play", "shop", "customize", "rewards", "evolution", "options", "help" })
             {
                 await Navigate(destination);
@@ -683,7 +686,7 @@ public sealed class UiTests
             await Navigate("create");
             CheckLayout(dimensions, "create");
         }
-        _game.Data = _adultState.Clone();
+        _game.Data = _grownChickState.Clone();
         await Resize(new Vector2I(480, 900));
         await Navigate("home");
     }

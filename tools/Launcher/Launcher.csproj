@@ -1,11 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Executa pelo dotnet sem criar um executável auxiliar do Windows. -->
+    <UseAppHost>false</UseAppHost>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseSharedCompilation>false</UseSharedCompilation>
-    <AssemblyName>Calopset.Launcher</AssemblyName>
-    <RootNamespace>Calopset.Development</RootNamespace>
+    <AssemblyName>Psita.Launcher</AssemblyName>
+    <RootNamespace>Psita.Development</RootNamespace>
   </PropertyGroup>
 </Project>
