@@ -1,0 +1,17 @@
+{
+  "files.associations": {
+    "*.cs": "csharp"
+  },
+  "editor.semanticHighlighting.enabled": true,
+  "dotnet.defaultSolution": "Calopset.sln",
+  "files.watcherExclude": {
+    "**/.godot/**": true,
+    "**/.work/**": true,
+    "**/.reference-review/**": true
+  },
+  "search.exclude": {
+    "**/.godot/**": true,
+    "**/.work/**": true,
+    "**/.reference-review/**": true
+  }
+}

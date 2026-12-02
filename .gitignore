@@ -11,9 +11,17 @@
 .mono/
 data_*/
 mono_crash.*.json
+bin/
+obj/
+.vs/
+*.csproj.user
 
 # Exported builds
 builds/
 *.apk
 *.aab
 *.exe
+
+# Local reference renders and test captures
+.work/
+.reference-review/
