@@ -8,8 +8,7 @@ public sealed record ItemDefinition(
     string Name, string Category, int Price,
     Dictionary<string, double> Effects, int Coins, string Icon, bool Unique);
 
-// Define os campos dos descansos, conquistas e humores.
-public sealed record RestDefinition(string Title, string DurationText, double Energy);
+// Define os campos das conquistas e dos humores.
 public sealed record RewardDefinition(string Title, string Description, int Coins, string Counter, int Target);
 public sealed record MoodDefinition(string Title, string Message);
 
@@ -26,6 +25,9 @@ public static class Catalog
     public const double LowStat = 35.0;
     public const double CareReactionSeconds = 2.0;
     public const double OfflineLimitSeconds = 1800.0;
+    // Recupera energia durante o sono e exige ganho real para contar o cuidado.
+    public const double SleepEnergyPerMinute = 5.0;
+    public const double SleepCareMinimumRecovery = 1.0;
 
     // Mantém a ordem das fases e os nomes exibidos ao jogador.
     public static readonly string[] StageOrder =
@@ -53,13 +55,6 @@ public static class Catalog
         ["brinquedo"] = new("Bolinha", "brinquedos", 25, new() { ["felicidade"] = 15.0 }, 8, "res://assets/icons/bolinha.png", false),
         ["hat"] = new("Chapéu", "cosmeticos", 50, new(), 0, "res://assets/icons/chapeu.png", true),
         ["bow"] = new("Laço", "cosmeticos", 35, new(), 0, "res://assets/icons/bow.svg", true)
-    };
-
-    // Define os períodos simulados de descanso e a energia recuperada.
-    public static readonly Dictionary<string, RestDefinition> RestOptions = new()
-    {
-        ["curto"] = new("Cochilo", "15 minutos", 25.0),
-        ["longo"] = new("Sono tranquilo", "1 hora", 50.0)
     };
 
     // Liga cada conquista ao contador, à meta e ao bônus de moedas.

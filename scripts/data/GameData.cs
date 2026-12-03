@@ -24,6 +24,9 @@ public sealed class GameData
     [JsonPropertyName("growth")] public int Growth { get; set; }
     [JsonPropertyName("last_tick")] public double LastTick { get; set; }
     [JsonPropertyName("play_time")] public double PlayTime { get; set; }
+    // Mantém o sono e a energia inicial entre sessões.
+    [JsonPropertyName("is_sleeping")] public bool IsSleeping { get; set; }
+    [JsonPropertyName("sleep_start_energy")] public double SleepStartEnergy { get; set; }
     // Guarda as conquistas e os contadores usados para liberar recompensas.
     [JsonPropertyName("rewards")] public Dictionary<string, RewardState> Rewards { get; set; } = new(StringComparer.Ordinal);
     [JsonPropertyName("counters")] public Dictionary<string, int> Counters { get; set; } = new(StringComparer.Ordinal);
@@ -43,6 +46,8 @@ public sealed class GameData
         Growth = Growth,
         LastTick = LastTick,
         PlayTime = PlayTime,
+        IsSleeping = IsSleeping,
+        SleepStartEnergy = SleepStartEnergy,
         Rewards = Rewards.ToDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal),
         Counters = new Dictionary<string, int>(Counters, StringComparer.Ordinal)
     };

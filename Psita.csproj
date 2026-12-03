@@ -11,4 +11,15 @@
     <AssemblyName>Psita</AssemblyName>
     <DefaultItemExcludes>$(DefaultItemExcludes);.work/**;.reference-review/**;art/**;tools/Launcher/**</DefaultItemExcludes>
   </PropertyGroup>
+  <!-- Mantém as suítes no editor, sem levá-las ao aplicativo exportado. -->
+  <ItemGroup Condition=" '$(Configuration)' == 'ExportDebug' Or '$(Configuration)' == 'ExportRelease' ">
+    <Compile Remove="tests/**/*.cs" />
+  </ItemGroup>
+  <!-- Evita o empacotamento de arquivos de linkedição estática pelo Godot 4.7. -->
+  <Target Name="ExcludeAndroidStaticArchives" AfterTargets="ComputeFilesToPublish"
+          Condition=" '$(GodotTargetPlatform)' == 'android' ">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition=" '%(Extension)' == '.a' " />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://btldcy0cnja5k"
-path="res://.godot/imported/alimentado.png-d5999f4e60972681e1577db36dafaaef.ctex"
+uid="uid://b1kih82ym4jkp"
+path="res://.godot/imported/padrao_2.png-89ee389b4c0bfe013999ba2cd0a109b5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/pets/alimentado.png"
-dest_files=["res://.godot/imported/alimentado.png-d5999f4e60972681e1577db36dafaaef.ctex"]
+source_file="res://assets/pet_anim/padrao_2.png"
+dest_files=["res://.godot/imported/padrao_2.png-89ee389b4c0bfe013999ba2cd0a109b5.ctex"]
 
 [params]
 

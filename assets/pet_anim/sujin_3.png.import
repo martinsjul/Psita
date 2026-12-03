@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qrlruy5tb3lg"
-path="res://.godot/imported/padrao.png-6888d39e456eab93392df7c14c1f1176.ctex"
+uid="uid://cjqawjqerdxvo"
+path="res://.godot/imported/sujin_3.png-586ea8f8b4164f22dccb49601d1154a5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/pets/padrao.png"
-dest_files=["res://.godot/imported/padrao.png-6888d39e456eab93392df7c14c1f1176.ctex"]
+source_file="res://assets/pet_anim/sujin_3.png"
+dest_files=["res://.godot/imported/sujin_3.png-586ea8f8b4164f22dccb49601d1154a5.ctex"]
 
 [params]
 

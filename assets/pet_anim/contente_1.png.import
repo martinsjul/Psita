@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cevyrbiqub4dx"
-path="res://.godot/imported/filhote.png-14b357f5f8183d044fb3863f7cce3d6a.ctex"
+uid="uid://cqj7ialgf8duu"
+path="res://.godot/imported/contente_1.png-46d76b62b6aff6045dfbd1efd5548b45.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/pets/filhote.png"
-dest_files=["res://.godot/imported/filhote.png-14b357f5f8183d044fb3863f7cce3d6a.ctex"]
+source_file="res://assets/pet_anim/contente_1.png"
+dest_files=["res://.godot/imported/contente_1.png-46d76b62b6aff6045dfbd1efd5548b45.ctex"]
 
 [params]
 

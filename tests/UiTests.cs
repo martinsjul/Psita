@@ -47,6 +47,7 @@ public sealed class UiTests
         await ToastFeedback();
         await RealTimeBathReaction();
         await FloatingArt();
+        await AnimatedFrames();
         _grownChickState = _game.Data.Clone();
         await LayoutsAndCaptures();
         await ResetConfirmation();
@@ -172,7 +173,7 @@ public sealed class UiTests
             await Settle();
             var sprite = Find<TextureRect>("PetSprite");
             Expect(_game.Data.Stage == "filhote", "humor mantém a fase de filhote");
-            Expect(_main.CurrentPortrait != null && _main.CurrentPortrait.SpritePath.EndsWith("/" + pair.Value + ".png", StringComparison.Ordinal), "retrato filhote mostra humor: " + pair.Value);
+            Expect(_main.CurrentPortrait?.AnimationKey == pair.Value, "retrato filhote anima o humor: " + pair.Value);
             Expect(sprite?.Texture is not null and not AtlasTexture, "filhote usa o PNG completo de humor");
             int lowAlerts = 0;
             if (_main.CurrentStats != null)
@@ -258,10 +259,7 @@ public sealed class UiTests
         Expect(_game.Data.Stage == "filhote" && _game.Data.Growth == 60 && _game.Data.Counters["care"] == 6,
             "seis cuidados completam o crescimento sem criar uma fase adulta");
         await Capture("filhote-crescimento");
-        await Press("Action_rest"); await Press("Rest_curto"); ExpectHome();
-        Expect(TestContext.Nearly(_game.Data.Stats["energia"], 75), "cochilo recupera 25 de energia");
-        await Press("Action_rest"); await Press("Rest_longo"); ExpectHome();
-        Expect(_game.Data.Stats["energia"] == 100, "sono longo respeita limite de energia");
+        await SleepingControls();
         // Barras e percentuais precisam acompanhar o desgaste sem reabrir a tela.
         _game.AdvanceTime(60);
         await Settle();
@@ -291,6 +289,101 @@ public sealed class UiTests
         Expect(empty != null && empty.Disabled, "estoque vazio desabilita uso");
         _game.Data.Inventory["fruta"] = 3;
         await Navigate("home");
+    }
+
+    // Confere o sono contínuo, a navegação e os dois caminhos para acordar.
+    private async Task SleepingControls()
+    {
+        double energy = _game.Data.Stats["energia"];
+        int care = _game.Data.Counters["care"];
+        int rests = _game.Data.Counters["rests"];
+        int coins = _game.Data.Coins;
+        await Press("Action_rest");
+        Expect(_main.Route == "rest", "descansar abre os controles de sono");
+        await Press("SleepButton");
+        ExpectHome();
+        Expect(TestContext.Nearly(_game.Data.Stats["energia"], energy), "começar a dormir não recupera energia imediatamente");
+        Expect(_game.Data.Counters["care"] == care && _game.Data.Counters["rests"] == rests,
+            "começar a dormir não conta como cuidado concluído");
+        CheckSleepingHome();
+        double remaining = _game.GetSleepSecondsRemaining();
+        Expect(TestContext.Nearly(remaining, (100 - energy) * 12), "tempo restante corresponde à recuperação de cinco pontos por minuto");
+
+        // Avança o relógio sem esperar minutos reais nem contar o cuidado antes de acordar.
+        _game.AdvanceTime(6);
+        await Settle();
+        Expect(TestContext.Nearly(_game.Data.Stats["energia"], energy + 0.5), "energia aumenta progressivamente durante o sono");
+        Expect(TestContext.Nearly(_game.GetSleepSecondsRemaining(), remaining - 6), "tempo restante diminui durante o sono");
+        Expect(_game.Data.Counters["care"] == care && _game.Data.Counters["rests"] == rests,
+            "recuperação parcial ainda não conclui o cuidado");
+        CheckSleepingHome();
+
+        // Loja e ajuda continuam acessíveis sem acordar a calopsita.
+        await Press("Nav_shop");
+        await Press("Category_comida");
+        await Press("Buy_fruta");
+        await Press("CancelButton");
+        Expect(_game.Data.IsSleeping, "visitar a loja mantém o sono");
+        await Press("OptionsButton");
+        await Press("HelpButton");
+        Expect(_main.Route == "help" && _game.Data.IsSleeping, "ajuda funciona durante o sono");
+        await Press("HelpDoneButton");
+        ExpectHome();
+        CheckSleepingHome();
+
+        _game.AdvanceTime(6);
+        await Settle();
+        Expect(TestContext.Nearly(_game.Data.Stats["energia"], energy + 1), "doze segundos de sono recuperam um ponto de energia");
+        await Press("Action_rest");
+        Expect(_main.Route == "rest" && Find("SleepButton") == null, "descanso aberto durante o sono oferece acordar");
+        await Press("WakeUpButton");
+        ExpectHome();
+        Expect(!_game.Data.IsSleeping && _game.Data.Counters["care"] == care + 1
+            && _game.Data.Counters["rests"] == rests + 1, "acordar após recuperar energia conclui um cuidado de descanso");
+        Expect(TestContext.Nearly(_game.Data.Stats["energia"], energy + 1), "acordar mantém somente a energia recuperada");
+
+        // Isola a energia no cenário longo e mantém os objetivos do restante do fluxo.
+        foreach (string key in new[] { "fome", "higiene", "felicidade" }) _game.Data.Stats[key] = 100;
+        _game.AdvanceTime(0);
+        await Press("Action_rest");
+        await Press("SleepButton");
+        ExpectHome();
+        _game.AdvanceTime(_game.GetSleepSecondsRemaining());
+        await Settle();
+        Expect(_game.Data.Stats["energia"] == 100 && _game.Data.IsSleeping, "energia cheia mantém o sono até o clique em acordar");
+        Expect(_game.GetSleepSecondsRemaining() == 0, "energia cheia zera o tempo restante");
+        CheckSleepingHome();
+        _game.AdvanceTime(60);
+        await Settle();
+        Expect(_game.Data.Stats["energia"] == 100 && _game.Data.IsSleeping, "sono continua mesmo depois de alcançar energia máxima");
+        Expect(_game.Data.Counters["care"] == care + 1 && _game.Data.Counters["rests"] == rests + 1,
+            "energia cheia não conclui o cuidado antes de acordar");
+        await Press("WakeUpButton");
+        ExpectHome();
+        Expect(!_game.Data.IsSleeping && _game.Data.Counters["care"] == care + 2
+            && _game.Data.Counters["rests"] == rests + 2, "botão do início acorda e conclui o segundo descanso");
+        Expect(_game.Data.Coins == coins, "dormir e acordar não geram moedas");
+        foreach (string id in new[] { "Action_feed", "Action_care", "Action_play", "Action_rest" })
+            Expect(Button(id) is { Disabled: false }, "acordar libera o controle: " + id);
+    }
+
+    // O início precisa mostrar o estado de sono e bloquear apenas os cuidados incompatíveis.
+    private void CheckSleepingHome()
+    {
+        Expect(_main.Route == "home" && _game.Data.IsSleeping, "início mantém a calopsita dormindo");
+        Expect(_game.GetMood() == "cansado" && _main.CurrentPortrait != null
+            && _main.CurrentPortrait.AnimationKey == "dormindo",
+            "sono mostra a animação dormindo no retrato");
+        Expect(_main.FindChildren("*", "Label", true, false).OfType<Label>()
+            .Any(label => label.IsVisibleInTree() && label.Text == "Dormindo"), "interface identifica o humor Dormindo");
+        var status = Find<Label>("SleepStatusText");
+        var remaining = Find<Label>("SleepRemainingText");
+        Expect(status != null && status.IsVisibleInTree() && !string.IsNullOrWhiteSpace(status.Text), "estado do sono está visível");
+        Expect(remaining != null && remaining.IsVisibleInTree() && !string.IsNullOrWhiteSpace(remaining.Text), "tempo restante do sono está visível");
+        foreach (string id in new[] { "Action_feed", "Action_care", "Action_play" })
+            Expect(Button(id) is { Disabled: true }, "sono bloqueia o controle: " + id);
+        Expect(Button("Action_rest") is { Disabled: false }, "descanso permanece disponível durante o sono");
+        Expect(Button("WakeUpButton") is { Disabled: false }, "início permite acordar a calopsita");
     }
 
     // Confere compra cancelada, compra confirmada e aplicação dos acessórios.
@@ -539,11 +632,10 @@ public sealed class UiTests
     // Confere a arte e o texto sem provocar uma atualização manual de estado.
     private bool HasRenderedMood(string mood)
     {
-        string suffix = "/" + mood + ".png";
         var sprite = Find<TextureRect>("PetSprite");
         var content = Find("PageContent");
-        return _main.CurrentPortrait?.SpritePath.EndsWith(suffix, StringComparison.Ordinal) == true
-            && sprite?.Texture?.ResourcePath.EndsWith(suffix, StringComparison.Ordinal) == true
+        return _main.CurrentPortrait?.AnimationKey == mood
+            && sprite?.Texture?.ResourcePath == _main.CurrentPortrait.SpritePath
             && content != null && content.FindChildren("*", "Label", true, false).OfType<Label>()
                 .Any(label => label.IsVisibleInTree() && label.Text == Catalog.Moods[mood].Title);
     }
@@ -611,6 +703,128 @@ public sealed class UiTests
         GD.Print($"PSITA flutuação: {hashes.Count} imagens distintas em 17 passos de 0,125 pixel.");
     }
 
+    // As sequências continuam avançando com o HUD ativo e com o tempo do jogo reduzido.
+    private async Task AnimatedFrames()
+    {
+        var portrait = new PetPortrait { Name = "AnimationProbe", Position = new Vector2(32, 170), Size = new Vector2(416, 230) };
+        double originalScale = Engine.TimeScale;
+        int originalFps = Engine.MaxFps;
+        _main.AddChild(portrait);
+        try
+        {
+            Engine.TimeScale = .25;
+            Engine.MaxFps = 60;
+            foreach (string mood in new[] { "padrao", "com_fome", "sujin", "cansado", "entediado", "contente", "alimentado", "banhado", "dormindo" })
+            {
+                bool sleeping = mood == "dormindo";
+                var animation = PetAnimations.Resolve("filhote", mood, sleeping);
+                portrait.Configure("filhote", mood, "hat", sleeping);
+                var sprite = portrait.FindChild("PetSprite", true, false) as TextureRect;
+                var material = sprite?.Material as ShaderMaterial;
+                var visited = new HashSet<int>();
+                bool consistent = sprite != null && material != null;
+                bool transition = false;
+                bool equippedDuringPose = false;
+                ulong started = Time.GetTicksUsec();
+                while ((Time.GetTicksUsec() - started) / 1_000_000.0 < animation.Duration + .15)
+                {
+                    visited.Add(portrait.CurrentFrame);
+                    consistent &= portrait.AnimationKey == mood && animation.Frames.Contains(portrait.SpritePath)
+                        && sprite?.Texture?.ResourcePath == portrait.SpritePath;
+                    if (material != null)
+                    {
+                        float blend = material.GetShaderParameter("frame_blend").AsSingle();
+                        transition |= blend is > .01f and < .99f;
+                    }
+                    // Equipar e atualizar os mesmos dados não pode voltar à primeira pose.
+                    int frame = portrait.CurrentFrame;
+                    string accessory = frame == 1 ? "bow" : "hat";
+                    portrait.Configure("filhote", mood, accessory, sleeping);
+                    consistent &= portrait.CurrentFrame == frame;
+                    equippedDuringPose |= frame == 1;
+                    await _context.AwaitFrames(1);
+                }
+                Expect(consistent && equippedDuringPose, "animação mantém textura e fase ao atualizar HUD e acessórios: " + mood);
+                Expect(visited.Count == animation.Frames.Count, "interface percorre todas as poses em tempo real: " + mood);
+                Expect(transition, "interface suaviza a troca entre poses: " + mood);
+            }
+            if (_context.CaptureEnabled)
+                await AnimationRender(portrait);
+        }
+        finally
+        {
+            Engine.TimeScale = originalScale;
+            Engine.MaxFps = originalFps;
+            portrait.QueueFree();
+            await Settle();
+        }
+    }
+
+    // Confere no render as cores, a transparência e as poses intermediárias da mistura.
+    private async Task AnimationRender(PetPortrait portrait)
+    {
+        portrait.Configure("filhote", "padrao");
+        portrait.SetProcess(false);
+        var originalSprite = portrait.FindChild("PetSprite", true, false) as TextureRect;
+        var material = originalSprite?.Material?.Duplicate() as ShaderMaterial;
+        Expect(material != null, "retrato disponibiliza a mistura de frames para o render");
+        if (material == null) return;
+        var animation = PetAnimations.Resolve("filhote", "padrao");
+        var first = GD.Load<Texture2D>(animation.Frames[0]);
+        var last = GD.Load<Texture2D>(animation.Frames[2]);
+        var background = new ColorRect
+        {
+            Position = new Vector2(90, 200), Size = new Vector2(300, 300), Color = new Color(.17f, .21f, .27f),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        _main.AddChild(background);
+        var sprite = new TextureRect { Texture = last, Material = material, Size = new Vector2(300, 300) };
+        background.AddChild(sprite);
+        material.SetShaderParameter("previous_frame", first);
+        var hashes = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            for (int step = 0; step <= 4; step++)
+            {
+                material.SetShaderParameter("frame_blend", step / 4f);
+                await Settle();
+                await _main.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                using var screen = _context.Root.GetTexture().GetImage();
+                using var rendered = screen.GetRegion(new Rect2I(90, 200, 300, 300));
+                hashes.Add(Convert.ToHexString(SHA256.HashData(rendered.GetData())));
+                Color corner = rendered.GetPixel(0, 0);
+                Expect(Math.Abs(corner.R - background.Color.R) < .01f && Math.Abs(corner.G - background.Color.G) < .01f
+                    && Math.Abs(corner.B - background.Color.B) < .01f && rendered.GetPixel(145, 180).A > .99f,
+                    "mistura mantém fundo transparente e corpo opaco: " + step);
+                if (step is 0 or 4)
+                {
+                    using var source = (step == 0 ? first : last).GetImage();
+                    bool colors = true;
+                    int checkedPixels = 0;
+                    for (int y = 30; y < 250; y += 10)
+                        for (int x = 50; x < 220; x += 10)
+                        {
+                            Color expected = source.GetPixel(x, y);
+                            if (expected.A < .999f) continue;
+                            Color actual = rendered.GetPixel(x, y);
+                            colors &= Math.Abs(actual.R - expected.R) < .02f && Math.Abs(actual.G - expected.G) < .02f
+                                && Math.Abs(actual.B - expected.B) < .02f && actual.A > .99f;
+                            checkedPixels++;
+                        }
+                    Expect(colors && checkedPixels > 100, "render preserva as cores originais da pose: " + step);
+                }
+                Expect(rendered.SavePng(_context.WorkPath($"animation-blend-{step}.png")) == Error.Ok, "captura da transição gravada: " + step);
+            }
+            Expect(hashes.Count == 5, "render produz cinco poses distintas entre dois frames recebidos");
+        }
+        finally
+        {
+            background.QueueFree();
+            await Settle();
+            material.Dispose();
+        }
+    }
+
     // O aviso deve permanecer entre cabeçalho e menu, com texto dentro do painel.
     private void CheckToast(string description)
     {
@@ -670,6 +884,28 @@ public sealed class UiTests
             CheckLayout(dimensions, "confirmation");
             if (CaptureSize(dimensions)) await Capture("confirmation");
             await Press("CancelButton");
+            // Verifica o sono nos mesmos tamanhos usados para as outras telas.
+            _game.Data = _grownChickState.Clone();
+            _game.Data.Stats["energia"] = 40;
+            Expect(_game.StartSleeping(), "prepara sono para verificar o layout");
+            await Navigate("home");
+            CheckSleepingHome();
+            CheckLayout(dimensions, "home");
+            if (CaptureSize(dimensions))
+            {
+                var wake = Find<Control>("WakeUpButton");
+                var page = Find<Control>("PageScroll");
+                Expect(wake != null && page != null
+                    && wake.GetGlobalRect().Position.Y >= page.GetGlobalRect().Position.Y
+                    && wake.GetGlobalRect().End.Y <= page.GetGlobalRect().End.Y + 1,
+                    "acordar fica acessível sem rolar nos tamanhos de celular verificados");
+                await Capture("sleep");
+            }
+            await Press("Action_rest");
+            CheckLayout(dimensions, "rest");
+            Expect(Button("WakeUpButton") is { Disabled: false }, "descanso mantém o botão de acordar em cada tamanho");
+            await Press("WakeUpButton");
+            ExpectHome();
             foreach (var stage in new[] { "ovo", "filhote" })
             {
                 _game.Data.Stage = stage;

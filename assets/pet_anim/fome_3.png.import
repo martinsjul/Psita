@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bu180g2tqeps0"
-path="res://.godot/imported/entediado.png-e9a98402e7f619e1cce53e74054cbaad.ctex"
+uid="uid://beu7s8868vv74"
+path="res://.godot/imported/fome_3.png-9bc841ed15df25ed2dcafd909444ee3c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/pets/entediado.png"
-dest_files=["res://.godot/imported/entediado.png-e9a98402e7f619e1cce53e74054cbaad.ctex"]
+source_file="res://assets/pet_anim/fome_3.png"
+dest_files=["res://.godot/imported/fome_3.png-9bc841ed15df25ed2dcafd909444ee3c.ctex"]
 
 [params]
 

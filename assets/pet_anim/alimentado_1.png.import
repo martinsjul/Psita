@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://8mm350p5wuh1"
-path="res://.godot/imported/calopsita.png-c7615ffe87898f2f7c90f690b5b034db.ctex"
+uid="uid://bjk20p6wmpdwa"
+path="res://.godot/imported/alimentado_1.png-57c69b9d6c1b67cf3fe8962e1506ae45.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/pets/calopsita.png"
-dest_files=["res://.godot/imported/calopsita.png-c7615ffe87898f2f7c90f690b5b034db.ctex"]
+source_file="res://assets/pet_anim/alimentado_1.png"
+dest_files=["res://.godot/imported/alimentado_1.png-57c69b9d6c1b67cf3fe8962e1506ae45.ctex"]
 
 [params]
 

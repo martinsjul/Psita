@@ -32,14 +32,18 @@ public partial class Main : Control
 	private StatBlock? _stats;
 	private Label? _mood, _hint, _progressText;
 	private ProgressBar? _progress;
+	private Label? _sleepStatus, _sleepRemaining;
+	private ProgressBar? _sleepProgress;
+	private Button? _sleepButton;
 	private LineEdit? _nameInput;
 	private Control? _modal;
 	private WeakReference<Control>? _focusBeforeModal;
 	private PanelContainer _toast = null!;
 	private Godot.Timer _toastTimer = null!, _saveTimer = null!;
 	private Melody _melody = null!;
-	// Controla a remontagem do início quando o pet muda de fase.
+	// Controla a remontagem do início quando a fase ou o sono muda.
 	private string _lastStage = "";
+	private bool _lastSleeping;
 	private bool _refreshQueued;
 
 	// Liga os sinais do estado e abre a tela inicial.
@@ -246,6 +250,11 @@ public partial class Main : Control
 			ShowToast("Primeiro aqueça o ovo para sua calopsita nascer.");
 			return;
 		}
+		if (Game.Data.IsSleeping && destination is "feed" or "care" or "play")
+		{
+			ShowToast("Acorde sua calopsita antes de cuidar ou brincar.");
+			destination = "rest";
+		}
 		// Guarda o caminho de volta das telas internas.
 		if (!remember) _history.Clear();
 		else if (destination != Route) _history.Add(Route);
@@ -307,6 +316,7 @@ public partial class Main : Control
 	{
 		_portrait = null; _stats = null; _mood = null; _hint = null;
 		_progress = null; _progressText = null; _nameInput = null;
+		_sleepStatus = null; _sleepRemaining = null; _sleepProgress = null; _sleepButton = null;
 		foreach (var child in _content.GetChildren())
 		{
 			_content.RemoveChild(child);
@@ -430,6 +440,7 @@ public partial class Main : Control
 		}
 		else
 		{
+			if (Game.Data.IsSleeping) SleepCard();
 			var card = Card();
 			card.AddChild(UiKit.Label("Bem-estar", 16, UiKit.PrimaryDark));
 			_stats = new StatBlock();
@@ -440,7 +451,7 @@ public partial class Main : Control
 			_content.AddChild(actions);
 			ActionTile(actions, "Alimentar", "semente", "feed");
 			ActionTile(actions, "Higiene", "esponja", "care");
-			ActionTile(actions, "Descansar", "travesseiro", "rest");
+			ActionTile(actions, Game.Data.IsSleeping ? "Ver sono" : "Dormir", "travesseiro", "rest");
 			ActionTile(actions, "Brincar", "bolinha", "play");
 		}
 		AddButton(_content, "Acompanhar evolução  ›", () => Navigate("evolution"), "EvolutionButton", true);
@@ -456,6 +467,8 @@ public partial class Main : Control
 		button.ExpandIcon = true;
 		button.AddThemeConstantOverride("icon_max_width", 26);
 		button.AddThemeFontSizeOverride("font_size", 14);
+		button.Disabled = Game.Data.IsSleeping && target is "feed" or "care" or "play";
+		if (button.Disabled) button.TooltipText = "Acorde sua calopsita primeiro.";
 	}
 	// Lista os itens de cuidado da categoria e oferece reposição na loja.
 	private void CareItems(string category, string title, string subtitle)
@@ -488,7 +501,7 @@ public partial class Main : Control
 		{
 			if (Game.UseItem(key)) Navigate("home", false);
 		}, "Use_" + key);
-		button.Disabled = quantity <= 0;
+		button.Disabled = quantity <= 0 || Game.Data.IsSleeping;
 	}
 
 	// Oferece bolinha e música como atividades com efeitos diferentes.
@@ -511,21 +524,50 @@ public partial class Main : Control
 		AddButton(_content, "Encontrar brinquedos na loja", () => { ShopCategory = "brinquedos"; Navigate("shop"); }, "ToyShopButton", true);
 	}
 
-	// Mostra os descansos simulados e chama o período escolhido.
+	// Mostra o sono contínuo e permite apagar a luz ou acordar.
 	private void Rest()
 	{
-		Heading("Hora de descansar", "Escolha uma pausa para recuperar a energia.");
+		Heading(Game.Data.IsSleeping ? "Um sono tranquilo" : "Hora de dormir",
+			"A energia se recupera aos poucos, enquanto ela descansa.");
+		_portrait = new PetPortrait { Name = "RestPortrait", CustomMinimumSize = new Vector2(0, 200) };
+		_content.AddChild(_portrait);
+		SleepCard();
+		_content.AddChild(UiKit.Label(
+			$"Durante o sono, sua calopsita recupera {Catalog.SleepEnergyPerMinute:0} pontos de energia por minuto, inclusive com o aplicativo fechado. Você pode acordá-la a qualquer momento.",
+			14, UiKit.Muted));
+		_content.AddChild(UiKit.Label("Fome, higiene e alegria continuam precisando dos seus cuidados. Acorde para alimentar, dar banho ou brincar.", 13, UiKit.Muted));
+	}
+
+	// Reúne energia, previsão e a ação principal do sono.
+	private void SleepCard()
+	{
 		var card = Card();
-		card.AddChild(UiKit.Icon("res://assets/icons/travesseiro.png", 70));
-		card.AddChild(UiKit.Label("Um descanso tranquilo", 20));
-		card.AddChild(UiKit.Label("Os períodos são simulados: sua calopsita recupera a energia assim que você escolhe o descanso.", 14, UiKit.Muted));
-		foreach (var (key, option) in Catalog.RestOptions)
+		_sleepStatus = UiKit.Label("", 17, UiKit.PrimaryDark);
+		_sleepStatus.Name = "SleepStatusText";
+		card.AddChild(_sleepStatus);
+		_sleepProgress = Bar(12);
+		_sleepProgress.Name = "SleepEnergyBar";
+		card.AddChild(_sleepProgress);
+		_sleepRemaining = UiKit.Label("", 13, UiKit.Muted);
+		_sleepRemaining.Name = "SleepRemainingText";
+		card.AddChild(_sleepRemaining);
+		if (Game.Data.IsSleeping)
 		{
-			card.AddChild(UiKit.Label($"{option.Title} · {option.DurationText}"));
-			AddButton(card, $"Descansar · +{option.Energy:0} energia", () =>
+			var wake = AddButton(card, "Acordar", () =>
 			{
-				if (Game.Rest(key)) Navigate("home", false);
-			}, "Rest_" + key, key != "curto");
+				if (Game.WakeUp()) Navigate("home", false);
+			}, "WakeUpButton");
+			card.MoveChild(wake, 0);
+		}
+		else
+		{
+			_sleepButton = AddButton(card, "Apagar a luz e dormir", () =>
+			{
+				if (!Game.StartSleeping()) return;
+				_melody.Stop();
+				Navigate("home", false);
+			}, "SleepButton");
+			card.MoveChild(_sleepButton, 0);
 		}
 	}
 
@@ -715,7 +757,7 @@ public partial class Main : Control
 			// ("1. Receba seu ovo", "Escolha um nome e aqueça o ovo três vezes. Depois do nascimento, seis cuidados que melhorem uma necessidade fazem o filhote crescer."),
 			("1. Receba seu ovo", "Escolha um nome e aqueça o ovo três vezes. Depois do nascimento, sua calopsita permanece filhote. Cuidados que melhorem uma necessidade preenchem o progresso de crescimento."),
 			("2. Entenda as barrinhas", "Saciedade é o quanto ela está alimentada. Higiene, energia e alegria completam o bem-estar. Todas vão de 0 a 100; abaixo de 35, aquela necessidade pede atenção."),
-			("3. Cuide todos os dias", "Alimentos, sabão, lenço e brinquedo usam uma unidade do inventário. A música é gratuita e aumenta a alegria em 8; o brinquedo aumenta em 15. O descanso simulado recupera energia em períodos predefinidos."),
+			("3. Cuide todos os dias", "Alimentos, sabão, lenço e brinquedo usam uma unidade do inventário. A música é gratuita e aumenta a alegria em 8; o brinquedo aumenta em 15. Apague a luz para dormir: a energia se recupera com o tempo, inclusive fora do aplicativo. Acorde antes de alimentar, dar banho ou brincar."),
 			("4. Ganhe e use moedas", "Alimentar rende 3 moedas, higiene rende 5, brinquedo rende 8 e música rende 3. Conquistas liberam bônus resgatáveis uma única vez. Cuidados com a necessidade já cheia não consomem itens nem geram moedas."),
 			("5. Deixe com a sua cara", "Chapéu e laço são permanentes e comprados uma vez. Você pode trocar ou remover o acessório em Personalizar. Os desenhos aparecem depois que o ovo choca."),
 			("6. Volte sem perder o progresso", "As necessidades diminuem aos poucos. Ao voltar, o desgaste é limitado a 30 minutos. O ovo não perde atributos. O jogo salva a cada ação, periodicamente e ao sair; use Ajuda e progresso para exportar ou restaurar um backup.")
@@ -834,7 +876,7 @@ public partial class Main : Control
 	private void OnStateChanged()
 	{
 		// Adia a troca de fase para não reconstruir controles durante um sinal.
-		if (Game.Data.Stage != _lastStage && Route == "home" && !_refreshQueued)
+		if ((Game.Data.Stage != _lastStage || Game.Data.IsSleeping != _lastSleeping) && Route == "home" && !_refreshQueued)
 		{
 			_refreshQueued = true;
 			Callable.From(RefreshHomeStage).CallDeferred();
@@ -859,11 +901,14 @@ public partial class Main : Control
 			(balance >= 1000000 ? $"{balance / 1000000.0:0.0} mi" : $"{balance / 1000.0:0.0} mil");
 		_coins.TooltipText = $"{balance} moedas";
 		_lastStage = Game.Data.Stage;
+		_lastSleeping = Game.Data.IsSleeping;
 		string mood = Game.GetMood();
-		if (Valid(_portrait)) _portrait!.Configure(Game.Data.Stage, mood, Game.Data.Accessory);
+		if (Valid(_portrait)) _portrait!.Configure(Game.Data.Stage, mood, Game.Data.Accessory, Game.Data.IsSleeping);
 		if (Valid(_stats)) _stats!.UpdateStats(Game.Data.Stats);
-		if (Valid(_mood)) _mood!.Text = Game.Data.Stage == "ovo" ? "Chocando" : Catalog.Moods[mood].Title;
-		if (Valid(_hint)) _hint!.Text = Game.Data.Stage == "ovo" ? "Seu carinho está preparando uma nova vida." : Catalog.Moods[mood].Message;
+		if (Valid(_mood)) _mood!.Text = Game.Data.Stage == "ovo" ? "Chocando" : Game.Data.IsSleeping ? "Dormindo" : Catalog.Moods[mood].Title;
+		if (Valid(_hint)) _hint!.Text = Game.Data.Stage == "ovo" ? "Seu carinho está preparando uma nova vida."
+			: Game.Data.IsSleeping ? "Descansando e recuperando as energias." : Catalog.Moods[mood].Message;
+		RefreshSleep();
 		// Calcula o texto e a porcentagem conforme a fase.
 		if (!Valid(_progress)) return;
 		double percentage = 100;
@@ -883,6 +928,27 @@ public partial class Main : Control
 		}
 		_progress!.Value = percentage;
 		if (Valid(_progressText)) _progressText!.Text = text;
+	}
+
+	// Atualiza a recuperação sem reconstruir a tela a cada segundo.
+	private void RefreshSleep()
+	{
+		double energy = Game.Data.Stats["energia"];
+		if (Valid(_sleepStatus)) _sleepStatus!.Text = $"{(Game.Data.IsSleeping ? "Dormindo · energia" : "Energia")} · {RoundI(energy)}%";
+		if (Valid(_sleepProgress)) _sleepProgress!.Value = energy;
+		if (Valid(_sleepButton)) _sleepButton!.Disabled = energy >= 100 || Game.Data.IsSleeping;
+		if (!Valid(_sleepRemaining)) return;
+		double seconds = Game.Data.IsSleeping ? Game.GetSleepSecondsRemaining()
+			: Math.Max(0, 100 - energy) / Catalog.SleepEnergyPerMinute * 60;
+		if (seconds <= 0)
+		{
+			_sleepRemaining!.Text = Game.Data.IsSleeping ? "Energia completa. Acorde quando quiser." : "Ela já está descansada.";
+			return;
+		}
+		int totalSeconds = (int)Math.Ceiling(seconds);
+		int minutes = totalSeconds / 60;
+		string duration = minutes > 0 ? $"{minutes} min {totalSeconds % 60:00} s" : $"{totalSeconds} s";
+		_sleepRemaining!.Text = $"Energia completa em cerca de {duration}.";
 	}
 
 	// Cria uma barra de progresso com as cores do projeto.

@@ -20,6 +20,7 @@ public partial class PetPortrait : Control
     private string _stage = "ovo";
     private string _mood = "padrao";
     private string _accessory = "";
+    private bool _sleeping;
     private Node2D? _floatMotion;
     private Control? _visual;
     private TextureRect? _pet;
@@ -28,8 +29,38 @@ public partial class PetPortrait : Control
     private Tween? _bounceTween;
     private StyleBoxFlat? _background;
     private StyleBoxFlat? _lowerBackground;
+    private PetAnimation? _animation;
+    private Texture2D[] _frames = Array.Empty<Texture2D>();
+    private ShaderMaterial? _frameMaterial;
+    private ulong _animationStarted;
+    private int _frame = -1;
+    private int _previousFrame = -1;
+    private float _frameBlend = -1;
+
+    // Mistura as poses sem escurecer as bordas transparentes da arte.
+    private static readonly Shader FrameShader = new()
+    {
+        Code = """
+            shader_type canvas_item;
+            uniform sampler2D previous_frame : source_color, filter_linear, repeat_disable;
+            uniform float frame_blend = 1.0;
+            varying vec4 sprite_tint;
+            void vertex() {
+                sprite_tint = COLOR;
+            }
+            void fragment() {
+                vec4 current = texture(TEXTURE, UV);
+                vec4 previous = texture(previous_frame, UV);
+                float alpha = mix(previous.a, current.a, frame_blend);
+                vec3 rgb = mix(previous.rgb * previous.a, current.rgb * current.a, frame_blend);
+                COLOR = vec4(rgb / max(alpha, 0.00001), alpha) * sprite_tint;
+            }
+            """
+    };
 
     public string SpritePath { get; private set; } = PetDirectory + "ovo.png";
+    public string AnimationKey => _animation?.Key ?? "ovo";
+    public int CurrentFrame => Math.Max(0, _frame);
 
     // Define o tamanho mínimo e corta o que sair do retrato.
     public PetPortrait()
@@ -50,19 +81,21 @@ public partial class PetPortrait : Control
     }
 
     // Valida a aparência recebida e atualiza o retrato.
-    public void Configure(string stage, string mood, string accessory = "")
+    public void Configure(string stage, string mood, string accessory = "", bool sleeping = false)
     {
         // Seleção adulta reservada para uma fase futura.
         // string nextStage = stage is "ovo" or "filhote" or "adulto" ? stage : "ovo";
         string nextStage = stage is "ovo" or "filhote" ? stage : "ovo";
-        string nextMood = Array.IndexOf(Moods, mood) >= 0 ? mood : "padrao";
+        bool nextSleeping = sleeping && nextStage != "ovo";
+        string nextMood = nextSleeping ? "cansado" : Array.IndexOf(Moods, mood) >= 0 ? mood : "padrao";
         string nextAccessory = accessory is "hat" or "bow" ? accessory : "";
         // Evita recarregar sprites quando a aparência não mudou.
-        if (GodotObject.IsInstanceValid(_visual) && _stage == nextStage && _mood == nextMood && _accessory == nextAccessory)
+        if (GodotObject.IsInstanceValid(_visual) && _stage == nextStage && _mood == nextMood && _accessory == nextAccessory && _sleeping == nextSleeping)
             return;
         _stage = nextStage;
         _mood = nextMood;
         _accessory = nextAccessory;
+        _sleeping = nextSleeping;
         EnsureControls();
         ApplyArt();
         LayoutPortrait();
@@ -97,17 +130,38 @@ public partial class PetPortrait : Control
     {
         if (_pet is null || _hat is null || _bow is null)
             return;
-        // O filhote usa os sprites de humor da versão crescida.
-        SpritePath = PetDirectory + (_stage == "ovo" ? "ovo" : _mood) + ".png";
-        var sprite = GD.Load<Texture2D>(SpritePath);
-        // Recorta só a margem transparente do ovo.
-        _pet.Texture = _stage == "ovo"
-            ? new AtlasTexture { Atlas = sprite, Region = new Rect2(105, 99, 97, 116), FilterClip = true }
-            : sprite;
-        _hat.Texture = GD.Load<Texture2D>(PetDirectory + "chapeu.png");
+        var nextAnimation = PetAnimations.Resolve(_stage, _mood, _sleeping);
+        // Só troca de sequência ao mudar de estado; o HUD e os acessórios não a reiniciam.
+        if (_animation != nextAnimation)
+        {
+            _animation = nextAnimation;
+            _animationStarted = Time.GetTicksUsec();
+            _frames = new Texture2D[_animation.Frames.Count];
+            for (int index = 0; index < _frames.Length; index++)
+                _frames[index] = GD.Load<Texture2D>(_animation.Frames[index]);
+            _frame = _previousFrame = -1;
+            _frameBlend = -1;
+            if (_stage == "ovo")
+            {
+                SpritePath = _animation.Frames[0];
+                _pet.Material = null;
+                // Recorta só a margem transparente do ovo.
+                _pet.Texture = new AtlasTexture { Atlas = _frames[0], Region = new Rect2(105, 99, 97, 116), FilterClip = true };
+                _frame = 0;
+            }
+            else
+            {
+                _frameMaterial ??= new ShaderMaterial { Shader = FrameShader };
+                _pet.Material = _frameMaterial;
+                UpdateAnimation();
+            }
+        }
         // Mantém os acessórios ocultos durante a fase de ovo.
         _hat.Visible = _accessory == "hat" && _stage != "ovo";
         _bow.Visible = _accessory == "bow" && _stage != "ovo";
+        // Apaga a luz enquanto o estado de sono estiver ativo.
+        if (_background != null) _background.BgColor = _sleeping ? UiKit.PrimaryDark.Darkened(.15f) : UiKit.Mint;
+        if (_lowerBackground != null) _lowerBackground.BgColor = _sleeping ? UiKit.Primary : UiKit.Peach.Lightened(.15f);
     }
 
     // Alinha o pet e os acessórios ao chão do retrato.
@@ -123,7 +177,7 @@ public partial class PetPortrait : Control
         {
             float side = Mathf.Min(Size.X * 0.82f, Size.Y * 1.07f);
             // Usa a base visível do sprite para apoiar os pés no chão.
-            var artPosition = new Vector2((Size.X - side) * 0.5f + side * 0.035f, floorY - side * (253f / 300f));
+            var artPosition = new Vector2((Size.X - side) * 0.5f + side * 0.035f, floorY - side * ((_sleeping ? 260f : 253f) / 300f));
             _pet.Position = artPosition;
             _pet.Size = Vector2.One * side;
             // Sobrepõe o chapéu no mesmo retângulo do sprite.
@@ -162,7 +216,32 @@ public partial class PetPortrait : Control
         if (!IsVisibleInTree() || !GodotObject.IsInstanceValid(_floatMotion) || _floatMotion is null)
             return;
         double phase = (Time.GetTicksUsec() / 1_000_000.0 % FloatPeriodSeconds) * Math.Tau / FloatPeriodSeconds;
-        _floatMotion.Position = new Vector2(0, (float)Math.Sin(phase) * FloatAmplitude);
+        _floatMotion.Position = new Vector2(0, (float)Math.Sin(phase) * FloatAmplitude * (_sleeping ? .5f : 1));
+        UpdateAnimation();
+    }
+
+    // Avança as poses pelo tempo real e suaviza a troca a cada frame renderizado.
+    private void UpdateAnimation()
+    {
+        if (_animation == null || _stage == "ovo" || _pet == null || _frameMaterial == null)
+            return;
+        var sample = _animation.Sample((Time.GetTicksUsec() - _animationStarted) / 1_000_000.0);
+        if (_frame != sample.Frame)
+        {
+            _frame = sample.Frame;
+            SpritePath = _animation.Frames[_frame];
+            _pet.Texture = _frames[_frame];
+        }
+        if (_previousFrame != sample.PreviousFrame)
+        {
+            _previousFrame = sample.PreviousFrame;
+            _frameMaterial.SetShaderParameter("previous_frame", _frames[_previousFrame]);
+        }
+        if (_frameBlend != sample.Blend)
+        {
+            _frameBlend = sample.Blend;
+            _frameMaterial.SetShaderParameter("frame_blend", _frameBlend);
+        }
     }
 
     // Aplica a animação curta de resposta ao cuidado.

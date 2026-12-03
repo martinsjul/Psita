@@ -34,7 +34,11 @@ O crescimento continua registrado até **60 pontos**, equivalentes a seis cuidad
 
 Use toque ou clique nos botões. **Tab** percorre os controles, **Enter/Espaço** ativa o botão em foco e **Esc** volta ou cancela uma confirmação. A navegação inferior reúne Início, Conquistas, Personalizar e Loja; o botão Ajuda abre instruções e opções de progresso.
 
-Os períodos de descanso são simulados, com recuperação imediata. A atividade Música toca uma melodia sintetizada pelo próprio Godot. As reações após cuidados duram **dois segundos de relógio real**, mesmo com a simulação lenta; depois, o pet volta ao estado calculado pelas necessidades atuais. A flutuação usa posições fracionárias a cada frame, mantendo a calopsita e os acessórios juntos.
+Em **Dormir**, apague a luz para iniciar o sono. A calopsita usa a animação `dormindo`, recupera **5 pontos de energia por minuto** e continua descansando com o aplicativo fechado. O botão **Acordar** encerra o estado; atingir 100 de energia não a acorda automaticamente. Alimentação, higiene e brincadeiras exigem acordá-la primeiro. As outras necessidades continuam diminuindo.
+
+A atividade Música toca uma melodia sintetizada pelo próprio Godot. As reações após cuidados duram **dois segundos de relógio real**, mesmo com a simulação lenta; depois, o pet volta ao estado calculado pelas necessidades atuais. A flutuação usa posições fracionárias a cada frame, mantendo a calopsita e os acessórios juntos; durante o sono o movimento é mais leve.
+
+Os humores usam as artes de `assets/pet_anim/`, com três poses em ciclos de ida e volta, pausas próprias para cada estado e mistura curta entre frames. Alimentação usa os dois frames disponíveis. O quarto frame de tédio fica preservado em `art/source/unused/`, fora da sequência de três frames e da exportação. O ovo mantém sua arte original. As animações seguem o relógio real e continuam ao atualizar o HUD ou equipar acessórios.
 
 ## Organização
 
@@ -43,11 +47,13 @@ Os períodos de descanso são simulados, com recuperação imediata. A atividade
 | `scenes/` | Cena inicial do jogo. |
 | `scripts/autoload/GameManager.cs` | Estado, regras, comandos e persistência. |
 | `scripts/data/Catalog.cs` e `GameData.cs` | Catálogo de itens, fases, humores, conquistas e modelo do progresso. |
+| `scripts/data/PetAnimations.cs` | Sequências, duração das poses e associação entre estados e frames. |
 | `scripts/ui/Main.cs`, `UiKit.cs`, `PetPortrait.cs` e `StatBlock.cs` | Telas, navegação, tema e componentes reutilizáveis. |
 | `scripts/audio/Melody.cs` | Síntese da melodia. |
-| `assets/pets/` e `assets/icons/` | Arte original e ícones fornecidos no protótipo. |
+| `assets/pet_anim/`, `assets/pets/` e `assets/icons/` | Animações fornecidas, arte original e ícones do protótipo. |
 | `art/source/` | Fontes de arte, incluindo o arquivo Krita; fora da importação do jogo. |
-| `tests/StateTests.cs`, `UiTests.cs` e `TestRunner.cs` | Testes C# de regras e integração da interface. |
+| `art/source/unused/` | Artes únicas antigas, preservadas fora do app; duplicatas exatas reutilizam os frames ativos. |
+| `tests/StateTests.cs`, `AnimationTests.cs`, `UiTests.cs` e `TestRunner.cs` | Testes C# de regras, animações e integração da interface. |
 | `project.cmd` e `tools/Launcher/` | Entrada do CMD e launcher C# para compilação, execução e verificações. |
 | `docs/` | Mapeamento dos requisitos e regras finais. |
 
@@ -73,6 +79,8 @@ project.cmd capture
 O ponto de entrada é a cena **`tests/TestRunner.tscn`**, associada a `tests/TestRunner.cs`. Ela aceita os argumentos de usuário **`--suite=state`**, **`--suite=ui`** e **`--suite=all`**, informados após o separador `--` do Godot. `test` seleciona `all` com `--headless`; `capture` seleciona `ui` com renderização.
 
 As suítes usam progresso isolado e acionam os controles por código C#, sem controlar mouse ou tela. A variável de ambiente `PSITA_SAVE_PATH` permite redirecionar o arquivo de progresso durante outras verificações. As capturas programáticas ficam em `.work/ui-*.png`.
+
+Se `PSITA_APK_PATH` apontar para um APK, a suíte de estado também executa `tests/PackagingTests.cs`: confere as texturas ativas, as bibliotecas de execução e a exclusão dos arquivos estáticos de compilação e das classes de teste do app.
 
 As regras e a relação RF01–RF13 estão em [docs/REQUISITOS.md](docs/REQUISITOS.md). A exportação e o teste no aparelho são descritos em [docs/ANDROID.md](docs/ANDROID.md). Gerar um APK não comprova o funcionamento em um dispositivo físico; essa validação exige um aparelho conectado.
 

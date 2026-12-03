@@ -44,6 +44,7 @@ public partial class GameManager : Node
     private ulong _temporaryClockUsec;
     private double _tickAccumulator;
     private double _saveAccumulator;
+    private ulong _processClockUsec = Time.GetTicksUsec();
     private bool _readyFinished;
     // private bool _evolvedOnLastAction;
     private bool _saveBlockedAfterLoadFailure;
@@ -69,6 +70,7 @@ public partial class GameManager : Node
             SavePath = environmentPath;
         if (AutoLoadEnabled)
             LoadGame();
+        _processClockUsec = Time.GetTicksUsec();
         _readyFinished = true;
     }
 
@@ -77,16 +79,18 @@ public partial class GameManager : Node
     {
         // O relógio real evita alongar a reação com FPS baixo ou delta limitado.
         bool reactionEnded = AdvanceRealReaction();
-        _tickAccumulator += delta;
-        _saveAccumulator += delta;
+        ulong currentUsec = Time.GetTicksUsec();
+        double realSeconds = (currentUsec - _processClockUsec) / 1_000_000.0;
+        _processClockUsec = currentUsec;
+        _tickAccumulator += realSeconds;
+        _saveAccumulator += realSeconds;
+        bool refreshed = false;
         if (_tickAccumulator >= 1.0)
         {
-            // Considera o tempo real desde a última atualização, incluindo pausas.
-            double elapsed = Math.Max(0.0, Now() - Data.LastTick);
             _tickAccumulator = 0.0;
-            AdvanceElapsedTime(Math.Min(elapsed, Catalog.OfflineLimitSeconds), false);
+            refreshed = SynchronizePendingTime(true);
         }
-        else if (reactionEnded)
+        if (reactionEnded && !refreshed)
             EmitSignal(SignalName.StateChanged);
         if (AutosaveEnabled && _saveAccumulator >= 10.0 && HasPet())
         {
@@ -99,6 +103,16 @@ public partial class GameManager : Node
     // Salva ao pausar, fechar ou destruir o nó.
     public override void _Notification(int what)
     {
+        // Atualiza o sono e as necessidades assim que o aplicativo voltar.
+        if (_readyFinished && what == NotificationApplicationResumed)
+        {
+            bool reactionEnded = AdvanceRealReaction();
+            bool refreshed = SynchronizePendingTime(true);
+            _processClockUsec = Time.GetTicksUsec();
+            if (reactionEnded && !refreshed)
+                EmitSignal(SignalName.StateChanged);
+            return;
+        }
         if (!_readyFinished || !AutosaveEnabled || !HasPet())
             return;
         if (what == NotificationApplicationPaused || what == NotificationWMCloseRequest || what == NotificationPredelete)
@@ -155,6 +169,7 @@ public partial class GameManager : Node
     // Aquece o ovo até o nascimento e libera a fase de filhote.
     public bool WarmEgg()
     {
+        SynchronizePendingTime();
         if (!HasPet() || Data.Stage != "ovo")
             return Reject("Apenas o ovo precisa ser aquecido.");
         Data.Warmth = Math.Min(100.0, Data.Warmth + 34.0);
@@ -208,24 +223,49 @@ public partial class GameManager : Node
         return Commit("Uma música para alegrar o dia! +8 alegria e +3 moedas.");
     }
 
-    // Recupera energia conforme o período de descanso escolhido.
-    public bool Rest(string durationId = "curto")
+    // Inicia um sono contínuo sem recuperar energia instantaneamente.
+    public bool StartSleeping()
     {
-        if (!CanCare())
+        if (!CanCare(true))
             return false;
-        if (string.IsNullOrEmpty(durationId) || !Catalog.RestOptions.TryGetValue(durationId, out RestDefinition? option))
-            return Reject("Escolha um período de descanso válido.");
+        if (Data.IsSleeping)
+            return Reject("Sua calopsita já está dormindo.");
         if (Data.Stats["energia"] >= 100.0)
             return Reject("Sua calopsita já está descansada.");
-        Data.Stats["energia"] = Math.Min(100.0, Data.Stats["energia"] + option.Energy);
-        IncrementCounter("rests");
-        AfterCare("");
-        return Commit($"{option.Title} concluído. Energia recuperada!");
+        Data.IsSleeping = true;
+        Data.SleepStartEnergy = Data.Stats["energia"];
+        _temporaryMood = "";
+        _temporaryRemaining = 0.0;
+        return Commit($"{Data.Name} está dormindo. A energia se recupera com o tempo.");
     }
+
+    // Encerra o sono e conta um cuidado apenas quando houve recuperação suficiente.
+    public bool WakeUp()
+    {
+        if (!CanCare(true))
+            return false;
+        if (!Data.IsSleeping)
+            return Reject("Sua calopsita já está acordada.");
+        double recovered = Data.Stats["energia"] - Data.SleepStartEnergy;
+        Data.IsSleeping = false;
+        Data.SleepStartEnergy = 0.0;
+        if (recovered + 0.000001 >= Catalog.SleepCareMinimumRecovery)
+        {
+            IncrementCounter("rests");
+            AfterCare("");
+        }
+        return Commit($"{Data.Name} acordou. Vamos cuidar dela!");
+    }
+
+    // Informa o tempo até a energia ficar cheia; acordar continua sendo uma ação.
+    public double GetSleepSecondsRemaining() => Data.IsSleeping
+        ? Math.Max(0.0, 100.0 - Data.Stats["energia"]) / Catalog.SleepEnergyPerMinute * 60.0
+        : 0.0;
 
     // Valida saldo, quantidade e exclusividade antes de efetuar a compra.
     public bool Purchase(string key, int quantity = 1)
     {
+        SynchronizePendingTime();
         if (!HasPet())
             return Reject("Crie sua calopsita antes de visitar a loja.");
         if (string.IsNullOrEmpty(key) || !Catalog.Items.TryGetValue(key, out ItemDefinition? item) || quantity <= 0 || quantity > 99)
@@ -247,6 +287,7 @@ public partial class GameManager : Node
     // Equipa um acessório possuído ou remove a seleção atual.
     public bool Equip(string key)
     {
+        SynchronizePendingTime();
         if (!HasPet())
             return Reject("Primeiro escolha o nome da sua calopsita.");
         if (key == "")
@@ -263,6 +304,7 @@ public partial class GameManager : Node
     // Paga uma conquista concluída e impede um segundo resgate.
     public bool ClaimReward(string rewardId)
     {
+        SynchronizePendingTime();
         if (!HasPet() || string.IsNullOrEmpty(rewardId) || !Catalog.Rewards.TryGetValue(rewardId, out RewardDefinition? rule))
             return Reject("Escolha uma recompensa válida.");
         UpdateRewards();
@@ -289,19 +331,39 @@ public partial class GameManager : Node
     }
 
     // Reduz as necessidades e encerra humores temporários conforme o tempo.
-    public void AdvanceTime(double seconds) => AdvanceElapsedTime(seconds, true);
+    public void AdvanceTime(double seconds)
+    {
+        AdvanceElapsedTime(seconds, true);
+        _processClockUsec = Time.GetTicksUsec();
+    }
+
+    // Comandos de teste usam apenas AdvanceTime; partidas consomem o tempo real pendente.
+    private bool SynchronizePendingTime(bool force = false)
+    {
+        if (!force && !AutosaveEnabled)
+            return false;
+        double seconds = Math.Max(0.0, Now() - Data.LastTick);
+        if (seconds <= 0.0)
+            return false;
+        AdvanceElapsedTime(seconds, false, true);
+        return true;
+    }
 
     // O ciclo normal usa o relógio real; simulações avançam tudo juntas.
-    private void AdvanceElapsedTime(double seconds, bool advanceReaction)
+    private void AdvanceElapsedTime(double seconds, bool advanceReaction, bool limitOffline = false)
     {
         if (!double.IsFinite(seconds) || seconds < 0.0)
             return;
-        // O ovo não sofre desgaste; as outras fases seguem as taxas do catálogo.
+        double decaySeconds = limitOffline ? Math.Min(seconds, Catalog.OfflineLimitSeconds) : seconds;
+        // O sono usa todo o intervalo; o desgaste ausente respeita o limite.
         if (HasPet() && Data.Stage != "ovo")
         {
             foreach ((string key, double rate) in Catalog.DecayPerMinute)
-                Data.Stats[key] = Math.Max(0.0, Data.Stats[key] - rate * seconds / 60.0);
-            Data.PlayTime += seconds;
+                if (key == "energia" && Data.IsSleeping)
+                    Data.Stats[key] = Math.Min(100.0, Data.Stats[key] + Catalog.SleepEnergyPerMinute * seconds / 60.0);
+                else
+                    Data.Stats[key] = Math.Max(0.0, Data.Stats[key] - rate * decaySeconds / 60.0);
+            Data.PlayTime += decaySeconds;
         }
         if (advanceReaction)
         {
@@ -338,6 +400,8 @@ public partial class GameManager : Node
     // Usa o humor temporário ou a necessidade mais baixa para definir o estado.
     public string GetMood()
     {
+        if (Data.IsSleeping)
+            return "cansado";
         if (_temporaryRemaining > 0.0 && _temporaryMood.Length > 0)
             return _temporaryMood;
         string mood = "padrao";
@@ -361,7 +425,7 @@ public partial class GameManager : Node
     }
 
     // O filhote usa o sprite do humor; o ovo mantém sua própria imagem.
-    public string GetPetTexturePath() => $"res://assets/pets/{(Data.Stage == "ovo" ? "ovo" : GetMood())}.png";
+    public string GetPetTexturePath() => PetAnimations.Resolve(Data.Stage, GetMood(), Data.IsSleeping).Frames[0];
 
     // Converte o aquecimento ou o crescimento da fase atual em porcentagem.
     public double GetGrowthPercent() => Data.Stage switch
@@ -388,7 +452,7 @@ public partial class GameManager : Node
             }
             return false;
         }
-        Data.LastTick = Now();
+        SynchronizePendingTime();
         bool success = WriteSnapshot(SavePath, Data, true);
         if (!quiet || !success)
             EmitSignal(SignalName.Saved, success);
@@ -427,7 +491,8 @@ public partial class GameManager : Node
         _temporaryRemaining = 0.0;
         _saveBlockedAfterLoadFailure = false;
         // Aplica o desgaste ausente com o limite definido para o retorno ao jogo.
-        AdvanceTime(Math.Clamp(Now() - Data.LastTick, 0.0, Catalog.OfflineLimitSeconds));
+        AdvanceElapsedTime(Math.Max(0.0, Now() - Data.LastTick), true, true);
+        _processClockUsec = Time.GetTicksUsec();
         LastError = "";
         if (recovered)
         {
@@ -442,7 +507,7 @@ public partial class GameManager : Node
     {
         if (string.IsNullOrEmpty(path))
             return Reject("Escolha onde salvar a cópia de segurança.");
-        Data.LastTick = Now();
+        SynchronizePendingTime();
         if (!WriteSnapshot(path, Data, false))
             return Reject("Não foi possível exportar o backup para essa pasta.");
         EmitSignal(SignalName.Feedback, "Cópia de segurança exportada com sucesso.");
@@ -463,7 +528,8 @@ public partial class GameManager : Node
         _temporaryMood = "";
         _temporaryRemaining = 0.0;
         // _evolvedOnLastAction = false;
-        AdvanceTime(Math.Clamp(Now() - Data.LastTick, 0.0, Catalog.OfflineLimitSeconds));
+        AdvanceElapsedTime(Math.Max(0.0, Now() - Data.LastTick), true, true);
+        _processClockUsec = Time.GetTicksUsec();
         if (AutosaveEnabled && !SaveGame())
         {
             Data = previous;
@@ -478,12 +544,15 @@ public partial class GameManager : Node
         return true;
     }
 
-    // Bloqueia cuidados antes da criação e durante a fase de ovo.
-    private bool CanCare()
+    // Bloqueia cuidados antes do nascimento e enquanto a calopsita dorme.
+    private bool CanCare(bool allowSleeping = false)
     {
+        SynchronizePendingTime();
         if (!HasPet())
             return Reject("Primeiro escolha o nome da sua calopsita.");
-        return Data.Stage != "ovo" || Reject("Aqueça o ovo até nascer. Depois você poderá cuidar da calopsita.");
+        if (Data.Stage == "ovo")
+            return Reject("Aqueça o ovo até nascer. Depois você poderá cuidar da calopsita.");
+        return allowSleeping || !Data.IsSleeping || Reject("Acorde sua calopsita antes de cuidar dela.");
     }
 
     // Registra o cuidado, mantém o humor temporário e avança o crescimento.
@@ -683,6 +752,23 @@ public partial class GameManager : Node
                 return null;
             validated.Stats[key] = value;
         }
+        // Saves antigos começam acordados; o marcador do sono impede cuidados duplicados.
+        if (source.TryGetProperty("is_sleeping", out _))
+        {
+            if (!TryBoolean(source, "is_sleeping", out bool isSleeping))
+                return null;
+            validated.IsSleeping = isSleeping;
+        }
+        validated.SleepStartEnergy = validated.IsSleeping ? validated.Stats["energia"] : 0.0;
+        if (source.TryGetProperty("sleep_start_energy", out _))
+        {
+            if (!TryNumber(source, "sleep_start_energy", 0.0, 100.0, out double sleepStartEnergy))
+                return null;
+            validated.SleepStartEnergy = sleepStartEnergy;
+        }
+        if (validated.IsSleeping && (validated.Name.Length == 0 || validated.Stage == "ovo"
+            || validated.SleepStartEnergy > validated.Stats["energia"]))
+            return null;
         foreach ((string key, ItemDefinition item) in Catalog.Items)
         {
             if (!TryInteger(inventory, key, 0, item.Unique ? 1 : 9999, out int count))

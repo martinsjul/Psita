@@ -1,15 +1,17 @@
 Arte original do projeto PSITA.
 
-pets/: sprites PNG recebidos, sem redesenho ou alteração dos pixels.
+pet_anim/: frames ativos recebidos, sem redesenho ou alteração dos pixels.
+pets/: ovo e camada do chapéu.
 icons/: ícones PNG recebidos e SVG extraídos literalmente do protótipo HTML.
 ../art/source/: arquivo-fonte Krita e versões ICO preservados fora da importação do Godot.
+../art/source/unused/: artes únicas antigas, retiradas do app e preservadas como fonte.
 
 Somente o ovo usa recorte de transparência com AtlasTexture em tempo de execução,
 implementado em scripts/ui/PetPortrait.cs.
 
-Ovo e filhote são as únicas fases ativas. O filhote usa os PNGs de humor
-da calopsita adulta e o alinhamento original do chapéu e do laço. Todas
-as artes foram preservadas, incluindo filhote.png, que não é usado na tela.
+Ovo e filhote são as únicas fases ativas. O filhote usa os frames de pet_anim
+e o alinhamento original do chapéu e do laço. Duplicatas idênticas dos sprites
+estáticos foram removidas; os mesmos bytes continuam nos primeiros frames.
 
 Três aquecimentos fazem o ovo chocar. Seis cuidados úteis levam o crescimento
 a 60 pontos, sem mudar a fase. A transição para adulta e a conquista grownUp

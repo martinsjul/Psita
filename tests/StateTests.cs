@@ -36,7 +36,9 @@ public static class StateTests
         {
             // Continua nos outros casos mesmo quando um deles lança uma exceção.
             var start = _context.Checks;
-            foreach (var test in new Action[] { ProjectIdentityAndSavePaths, CreationAndHatching, NameCharacters, CareAndEvolution, PurchaseAndAccessory, Rewards, TimeAndMoods, TemporaryReactions, TemporaryReactionRealClock, ChickMoodSprites, PersistenceAndBackup, LegacyVersionOneFixture, InvalidBackups, CorruptSavePreservation })
+            AnimationTests.Run(_context);
+            PackagingTests.Run(_context);
+            foreach (var test in new Action[] { ProjectIdentityAndSavePaths, CreationAndHatching, NameCharacters, CareAndEvolution, SleepLifecycle, SleepWakeThreshold, SleepingPersistenceAndOffline, SleepSaveValidation, PurchaseAndAccessory, Rewards, TimeAndMoods, TemporaryReactions, TemporaryReactionRealClock, ChickMoodSprites, PersistenceAndBackup, LegacyVersionOneFixture, InvalidBackups, CorruptSavePreservation })
             {
                 try { test(); }
                 catch (Exception error) { Expect(false, test.Method.Name + ": " + error); }
@@ -158,7 +160,7 @@ public static class StateTests
             Expect(game.Data.Name == "Pipo ca", "normaliza espaços do nome");
             Expect(game.Data.Species == "Calopsita" && game.Data.Coins == 120, "espécie e saldo iniciais");
             Expect(!game.CreatePet("Outra"), "não sobrescreve pet existente sem reiniciar");
-            Expect(!game.UseItem("fruta") && !game.PlayMusic() && !game.Rest(), "ovo não recebe cuidados de filhote");
+            Expect(!game.UseItem("fruta") && !game.PlayMusic() && !game.StartSleeping() && !game.WakeUp(), "ovo não recebe cuidados de filhote");
             Expect(game.GetPetTexturePath().EndsWith("/ovo.png", StringComparison.Ordinal), "ovo mantém sprite exclusivo");
             Expect(game.WarmEgg() && TestContext.Nearly(game.Data.Warmth, 34), "primeiro aquecimento");
             game.WarmEgg();
@@ -220,18 +222,251 @@ public static class StateTests
             Expect(game.Data.Stage == "filhote" && game.Data.Growth == 50, "cinco cuidados ainda mantêm fase filhote");
             // O crescimento para em sessenta pontos e mantém o filhote.
             game.Data.Stats["energia"] = 20;
-            Expect(game.Rest("curto") && game.Data.Stats["energia"] == 45, "cochilo dá 25 energia");
+            Expect(game.StartSleeping() && game.Data.Stats["energia"] == 20, "dormir não recupera energia instantaneamente");
+            game.AdvanceTime(300);
+            Expect(game.Data.Stats["energia"] == 45 && game.WakeUp(), "cinco minutos de sono recuperam 25 de energia");
             // Expect(game.Data.Stage == "adulto" && game.Data.Growth == 60, "seis cuidados fazem evoluir para adulta");
             // Expect(game.GetGrowthPercent() == 100, "fase adulta apresenta evolução concluída");
             Expect(game.Data.Stage == "filhote" && game.Data.Growth == 60, "seis cuidados mantêm o filhote com crescimento completo");
             Expect(game.GetGrowthPercent() == 100 && game.Data.Counters["adulthood"] == 0, "crescimento completo não registra evolução adulta");
-            Expect(game.Rest("longo") && game.Data.Stats["energia"] == 95, "descanso longo dá 50 energia");
+            Expect(game.StartSleeping(), "permite iniciar outro período de sono");
+            game.AdvanceTime(600);
+            Expect(game.Data.Stats["energia"] == 95 && game.WakeUp(), "dez minutos de sono recuperam 50 de energia");
             Expect(game.Data.Stage == "filhote" && game.Data.Growth == 60 && !game.Data.Rewards.ContainsKey("grownUp"), "cuidados adicionais mantêm fase e limite sem criar conquista adulta");
-            Expect(!game.Rest("invalido") && !game.UseItem("qualquer"), "bloqueia atividades desconhecidas");
+            Expect(!game.WakeUp() && !game.UseItem("qualquer"), "bloqueia acordar sem sono e itens desconhecidos");
             game.Data.Stats["energia"] = 100;
             game.Data.Stats["felicidade"] = 100;
-            Expect(!game.Rest() && !game.PlayMusic(), "não permite farmar música e descanso com indicadores cheios");
+            Expect(!game.StartSleeping() && !game.PlayMusic(), "não permite farmar música e sono com indicadores cheios");
             game.Free();
+        }
+
+        // Dormir recupera energia com o tempo e mantém os outros cuidados bloqueados.
+        private void SleepLifecycle()
+        {
+            var empty = NewGame();
+            Expect(!empty.StartSleeping() && !empty.WakeUp() && !empty.Data.IsSleeping
+                && empty.GetSleepSecondsRemaining() == 0, "sem pet não inicia sono nem oferece contagem");
+            empty.Free();
+            var game = HatchedGame();
+            try
+            {
+                foreach (var key in game.Data.Stats.Keys.ToArray()) game.Data.Stats[key] = 80;
+                game.Data.Stats["energia"] = 20;
+                var before = Snapshot(game.Data);
+                Expect(!game.WakeUp() && Snapshot(game.Data) == before, "acordar enquanto desperta não altera o progresso");
+                Expect(game.StartSleeping() && game.Data.IsSleeping && game.Data.SleepStartEnergy == 20,
+                    "sono registra a energia inicial");
+                Expect(game.Data.Stats["energia"] == 20 && game.Data.Counters["care"] == 0
+                    && game.Data.Counters["rests"] == 0 && game.Data.Growth == 0, "iniciar sono não concede energia nem cuidado");
+                Expect(game.GetMood() == "cansado" && game.GetPetTexturePath().EndsWith("/dormindo_1.png", StringComparison.Ordinal),
+                    "sono mantém o estado e o sprite de cansaço");
+                Expect(TestContext.Nearly(game.GetSleepSecondsRemaining(), 960), "energia em vinte exige dezesseis minutos de sono");
+                before = Snapshot(game.Data);
+                Expect(!game.StartSleeping() && !game.UseItem("fruta") && !game.UseItem("sabao")
+                    && !game.UseItem("brinquedo") && !game.PlayMusic(), "sono bloqueia novo sono, alimentação, higiene e brincadeiras");
+                Expect(Snapshot(game.Data) == before, "cuidados recusados durante o sono preservam energia, estoque e moedas");
+                Expect(game.Purchase("hat") && game.Equip("hat") && game.ClaimReward("firstHatch"),
+                    "loja, acessórios e conquistas continuam disponíveis durante o sono");
+                var coins = game.Data.Coins;
+                game.AdvanceTime(60);
+                Expect(game.Data.Stats["energia"] == 25, "um minuto de sono recupera cinco pontos sem desgaste de energia");
+                Expect(game.Data.Stats["fome"] == 77 && game.Data.Stats["higiene"] == 78
+                    && game.Data.Stats["felicidade"] == 77.5, "outras necessidades mantêm o desgaste durante o sono");
+                Expect(TestContext.Nearly(game.GetSleepSecondsRemaining(), 900), "contagem diminui junto com a recuperação");
+                Expect(game.WakeUp() && !game.Data.IsSleeping && game.GetSleepSecondsRemaining() == 0,
+                    "acordar encerra o sono e a contagem");
+                Expect(game.Data.Counters["care"] == 1 && game.Data.Counters["rests"] == 1
+                    && game.Data.Growth == 10 && game.Data.Coins == coins, "acordar após recuperar energia conta um cuidado sem moedas");
+                before = Snapshot(game.Data);
+                Expect(!game.WakeUp() && Snapshot(game.Data) == before, "acordar duas vezes não duplica o cuidado");
+                game.AdvanceTime(60);
+                Expect(game.Data.Stats["energia"] == 23.5, "energia volta a sofrer desgaste depois de acordar");
+                game.Data.Stats["energia"] = 100;
+                Expect(!game.StartSleeping() && !game.Data.IsSleeping, "energia cheia impede iniciar outro sono");
+            }
+            finally { game.Free(); }
+
+            var full = HatchedGame();
+            try
+            {
+                full.Data.Stats["energia"] = 99;
+                Expect(full.StartSleeping(), "energia incompleta permite dormir");
+                full.AdvanceTime(120);
+                Expect(full.Data.Stats["energia"] == 100 && full.Data.IsSleeping && full.GetSleepSecondsRemaining() == 0,
+                    "energia cheia encerra a contagem e mantém a calopsita dormindo");
+                full.AdvanceTime(3600);
+                Expect(full.Data.Stats["energia"] == 100 && full.Data.IsSleeping && full.GetMood() == "cansado"
+                    && full.Data.Counters["care"] == 0 && full.Data.Counters["rests"] == 0,
+                    "sono cheio não perde energia nem concede cuidados automaticamente");
+                Expect(full.WakeUp() && full.Data.Counters["care"] == 1 && full.Data.Counters["rests"] == 1
+                    && full.Data.Growth == 10 && full.Data.Coins == 120, "acordar com um ponto recuperado concede um único cuidado");
+            }
+            finally { full.Free(); }
+        }
+
+        // Só uma recuperação de pelo menos um ponto transforma o sono em cuidado.
+        private void SleepWakeThreshold()
+        {
+            var game = HatchedGame();
+            try
+            {
+                game.Data.Stats["energia"] = 50;
+                Expect(game.StartSleeping() && game.WakeUp(), "permite acordar imediatamente por decisão do jogador");
+                Expect(game.Data.Stats["energia"] == 50 && game.Data.Counters["care"] == 0
+                    && game.Data.Counters["rests"] == 0 && game.Data.Growth == 0, "dormir e acordar sem esperar não gera progresso");
+                Expect(game.StartSleeping(), "inicia sono menor que o limiar de recompensa");
+                game.AdvanceTime(11.9);
+                Expect(game.WakeUp() && game.Data.Counters["care"] == 0 && game.Data.Counters["rests"] == 0
+                    && game.Data.Growth == 0, "recuperar menos de um ponto não concede cuidado");
+                double energy = game.Data.Stats["energia"];
+                Expect(game.StartSleeping() && game.Data.SleepStartEnergy == energy, "novo sono reinicia a referência de recuperação");
+                game.AdvanceTime(12);
+                Expect(game.WakeUp() && TestContext.Nearly(game.Data.Stats["energia"], energy + 1)
+                    && game.Data.Counters["care"] == 1 && game.Data.Counters["rests"] == 1
+                    && game.Data.Growth == 10 && game.Data.Coins == 120, "doze segundos recuperam um ponto e concedem um cuidado sem moedas");
+            }
+            finally { game.Free(); }
+        }
+
+        // O sono continua nos arquivos, nas cópias e no tempo fora do jogo.
+        private void SleepingPersistenceAndOffline()
+        {
+            var games = new List<GameManager>();
+            GameManager Track(GameManager game) { games.Add(game); return game; }
+            try
+            {
+                var game = Track(HatchedGame());
+                game.SavePath = PathFor("sleep-persist.json");
+                game.Data.Stats["energia"] = 40;
+                Expect(game.StartSleeping(), "inicia sono para salvar");
+                game.AdvanceTime(120);
+                var clone = game.Data.Clone();
+                Expect(clone.IsSleeping && clone.SleepStartEnergy == 40 && clone.Stats["energia"] == 50,
+                    "Clone preserva sono, referência inicial e energia recuperada");
+                clone.IsSleeping = false;
+                clone.SleepStartEnergy = 1;
+                clone.Stats["energia"] = 1;
+                Expect(game.Data.IsSleeping && game.Data.SleepStartEnergy == 40 && game.Data.Stats["energia"] == 50,
+                    "alterar o clone não modifica o sono original");
+                Expect(game.SaveGame(), "salva enquanto a calopsita dorme");
+                var saved = JsonNode.Parse(File.ReadAllText(game.SavePath))!.AsObject();
+                Expect(saved["is_sleeping"]?.GetValue<bool>() == true && saved["sleep_start_energy"]?.GetValue<double>() == 40,
+                    "JSON grava o sono e a referência para conceder o cuidado depois");
+                var restored = Track(NewGame("sleep-persist.json"));
+                Expect(restored.LoadGame() && restored.Data.IsSleeping && restored.Data.SleepStartEnergy == 40
+                    && TestContext.Nearly(restored.Data.Stats["energia"], 50, 0.2), "reabrir mantém o sono e a energia já recuperada");
+                string export = PathFor("sleep-export.json");
+                Expect(game.ExportBackup(export), "exporta o sono em andamento");
+                var imported = Track(NewGame("sleep-import.json"));
+                Expect(imported.ImportBackup(export) && imported.Data.IsSleeping && imported.Data.SleepStartEnergy == 40,
+                    "importar backup mantém o sono em andamento");
+                Expect(imported.WakeUp() && imported.Data.Counters["care"] == 1 && imported.Data.Counters["rests"] == 1
+                    && imported.Data.Growth == 10, "acordar depois de importar conta a recuperação anterior ao fechamento");
+
+                // Salvar com ciclo automático ligado liquida o tempo ainda pendente.
+                var pending = Track(HatchedGame());
+                pending.SavePath = PathFor("sleep-pending.json");
+                pending.Data.Stats["energia"] = 20;
+                Expect(pending.StartSleeping(), "inicia sono antes de testar tempo pendente");
+                pending.Data.LastTick = Time.GetUnixTimeFromSystem() - 60;
+                pending.AutosaveEnabled = true;
+                Expect(pending.SaveGame(), "salva após um minuto ainda não processado");
+                pending.AutosaveEnabled = false;
+                Expect(TestContext.Nearly(pending.Data.Stats["energia"], 25, 0.2) && pending.Data.IsSleeping
+                    && pending.Data.SleepStartEnergy == 20, "salvar aplica a recuperação pendente sem reiniciar o sono");
+                var pendingReload = Track(NewGame("sleep-pending.json"));
+                Expect(pendingReload.LoadGame() && TestContext.Nearly(pendingReload.Data.Stats["energia"], 25, 0.2)
+                    && pendingReload.Data.IsSleeping, "reabrir não perde nem duplica o minuto liquidado ao salvar");
+
+                // O sono longo completa energia e limita só o desgaste das outras necessidades.
+                var offlineData = GameManager.InitialData();
+                offlineData.Name = "Soninho";
+                offlineData.Stage = "filhote";
+                offlineData.Warmth = 100;
+                offlineData.IsSleeping = true;
+                offlineData.SleepStartEnergy = 20;
+                foreach (var key in offlineData.Stats.Keys.ToArray()) offlineData.Stats[key] = 100;
+                offlineData.Stats["energia"] = 20;
+                offlineData.LastTick = Time.GetUnixTimeFromSystem() - 86400;
+                string offlinePath = PathFor("sleep-offline.json");
+                WriteJson(offlinePath, offlineData);
+                var offline = Track(NewGame("sleep-offline.json"));
+                Expect(offline.LoadGame() && offline.Data.IsSleeping && offline.Data.Stats["energia"] == 100
+                    && offline.GetSleepSecondsRemaining() == 0, "sono offline recupera energia até cem e aguarda o jogador acordar");
+                Expect(TestContext.Nearly(offline.Data.Stats["fome"], 10, 0.2)
+                    && TestContext.Nearly(offline.Data.Stats["higiene"], 40, 0.2)
+                    && TestContext.Nearly(offline.Data.Stats["felicidade"], 25, 0.2), "sono offline aplica no máximo trinta minutos de desgaste às outras necessidades");
+                Expect(offline.Data.Counters["care"] == 0 && offline.Data.Counters["rests"] == 0
+                    && offline.Data.Growth == 0 && offline.Data.Coins == 120, "sono offline não concede cuidado nem moedas automaticamente");
+                Expect(offline.WakeUp() && offline.Data.Counters["care"] == 1 && offline.Data.Counters["rests"] == 1
+                    && offline.Data.Growth == 10, "acordar após sono offline concede um único cuidado");
+                offlineData.LastTick = Time.GetUnixTimeFromSystem() - 180;
+                WriteJson(offlinePath, offlineData);
+                Expect(offline.ImportBackup(offlinePath) && offline.Data.IsSleeping
+                    && TestContext.Nearly(offline.Data.Stats["energia"], 35, 0.2), "três minutos offline recuperam quinze pontos de energia");
+                Expect(TestContext.Nearly(offline.Data.Stats["fome"], 91, 0.2)
+                    && TestContext.Nearly(offline.Data.Stats["higiene"], 94, 0.2)
+                    && TestContext.Nearly(offline.Data.Stats["felicidade"], 92.5, 0.2), "sono offline curto aplica somente o desgaste correspondente");
+            }
+            finally
+            {
+                foreach (var game in games)
+                {
+                    game.AutosaveEnabled = false;
+                    game.Free();
+                }
+            }
+        }
+
+        // Campos ausentes mantêm os saves antigos; campos incoerentes são recusados.
+        private void SleepSaveValidation()
+        {
+            var game = HatchedGame();
+            string path = PathFor("sleep-validation.json");
+            try
+            {
+                game.Data.Stats["energia"] = 45;
+                var legacy = DataJson(game.Data);
+                legacy.Remove("is_sleeping");
+                legacy.Remove("sleep_start_energy");
+                WriteJson(path, legacy);
+                Expect(game.ImportBackup(path) && !game.Data.IsSleeping
+                    && TestContext.Nearly(game.Data.Stats["energia"], 45, 0.2), "save sem campos de sono continua desperto com sua energia");
+                legacy["is_sleeping"] = true;
+                legacy["last_tick"] = Time.GetUnixTimeFromSystem();
+                WriteJson(path, legacy);
+                Expect(game.ImportBackup(path) && game.Data.IsSleeping && TestContext.Nearly(game.Data.SleepStartEnergy, 45),
+                    "sono sem referência antiga usa a energia salva como início");
+                Expect(game.WakeUp() && game.Data.Counters["care"] == 0, "referência ausente não cria recuperação anterior inexistente");
+
+                foreach (var value in new JsonNode?[] { JsonValue.Create("true"), JsonValue.Create(1), null, new JsonArray(), new JsonObject() })
+                {
+                    var bad = DataJson(game.Data);
+                    bad["is_sleeping"] = value;
+                    CheckInvalid(game, path, bad, "is_sleeping exige um booleano quando presente");
+                }
+                foreach (var value in new JsonNode?[] { JsonValue.Create(-1), JsonValue.Create(100.01), JsonValue.Create("45"),
+                    JsonNode.Parse("1e309"), null, new JsonArray(), new JsonObject() })
+                {
+                    var bad = DataJson(game.Data);
+                    bad["sleep_start_energy"] = value;
+                    CheckInvalid(game, path, bad, "sleep_start_energy exige número finito entre zero e cem");
+                }
+                var impossible = DataJson(game.Data);
+                impossible["is_sleeping"] = true;
+                impossible["stats"]!["energia"] = 40;
+                impossible["sleep_start_energy"] = 41;
+                CheckInvalid(game, path, impossible, "sono não pode ter energia inicial maior que a atual");
+                var egg = DataJson(GameManager.InitialData());
+                egg["name"] = "Ovinho";
+                egg["is_sleeping"] = true;
+                CheckInvalid(game, path, egg, "ovo não pode ser carregado dormindo");
+                var noPet = DataJson(GameManager.InitialData());
+                noPet["stage"] = "filhote";
+                noPet["is_sleeping"] = true;
+                CheckInvalid(game, path, noPet, "estado sem pet não pode ser carregado dormindo");
+            }
+            finally { game.Free(); }
         }
 
         // Confere preço, estoque, saldo e posse dos acessórios.
@@ -266,7 +501,9 @@ public static class StateTests
             Expect(!game.ClaimReward("firstFeeding") && game.Data.Coins == balance + 20, "recompensa só pode ser resgatada uma vez");
             game.UseItem("sabao");
             game.PlayMusic();
-            game.Rest();
+            Expect(game.StartSleeping(), "inicia sono para recuperar a energia necessária ao equilíbrio");
+            game.AdvanceTime(60);
+            Expect(game.WakeUp(), "acorda após um minuto de sono");
             Expect(game.Data.Rewards["firstBath"].Completed && game.Data.Rewards["firstPlay"].Completed, "objetivos independentes de banho e brincadeira");
             Expect(game.Data.Rewards["goodCare"].Completed, "indicadores equilibrados liberam objetivo");
             Expect(game.GetAvailableRewardsCount() >= 3, "conta recompensas disponíveis");
@@ -398,7 +635,7 @@ public static class StateTests
                 {
                     game._Process(0.001);
                     Expect(game.GetMood() == "cansado", "reação encerra após dois segundos reais mesmo com delta limitado e TimeScale baixo");
-                    Expect(game.GetPetTexturePath().EndsWith("/cansado.png", StringComparison.Ordinal), "sprite volta à necessidade atual depois do prazo real");
+                    Expect(game.GetPetTexturePath().EndsWith("/cansado_1.png", StringComparison.Ordinal), "sprite volta à necessidade atual depois do prazo real");
                 }
             }
             finally
@@ -418,14 +655,15 @@ public static class StateTests
                 foreach (var key in game.Data.Stats.Keys.ToArray()) game.Data.Stats[key] = 65;
                 game.Data.Stats[pair.Key] = 10;
                 Expect(game.Data.Stage == "filhote" && game.GetMood() == pair.Value, "filhote apresenta humor: " + pair.Value);
-                Expect(game.GetPetTexturePath().EndsWith("/" + pair.Value + ".png", StringComparison.Ordinal), "filhote usa sprite de humor: " + pair.Value);
+                string prefix = pair.Value == "com_fome" ? "fome" : pair.Value;
+                Expect(game.GetPetTexturePath().EndsWith("/" + prefix + "_1.png", StringComparison.Ordinal), "filhote usa animação de humor: " + pair.Value);
                 game.Free();
             }
             var chick = HatchedGame();
-            Expect(chick.GetPetTexturePath().EndsWith("/padrao.png", StringComparison.Ordinal), "filhote tranquilo usa sprite adulto padrão");
-            Expect(chick.UseItem("fruta") && chick.GetPetTexturePath().EndsWith("/alimentado.png", StringComparison.Ordinal), "filhote alimentado muda sprite imediatamente");
-            Expect(chick.UseItem("sabao") && chick.GetPetTexturePath().EndsWith("/banhado.png", StringComparison.Ordinal), "filhote banhado muda sprite imediatamente");
-            Expect(chick.PlayMusic() && chick.GetPetTexturePath().EndsWith("/contente.png", StringComparison.Ordinal), "filhote brincando usa sprite contente");
+            Expect(chick.GetPetTexturePath().EndsWith("/padrao_1.png", StringComparison.Ordinal), "filhote tranquilo usa animação padrão");
+            Expect(chick.UseItem("fruta") && chick.GetPetTexturePath().EndsWith("/alimentado_1.png", StringComparison.Ordinal), "filhote alimentado muda sprite imediatamente");
+            Expect(chick.UseItem("sabao") && chick.GetPetTexturePath().EndsWith("/banhado_1.png", StringComparison.Ordinal), "filhote banhado muda sprite imediatamente");
+            Expect(chick.PlayMusic() && chick.GetPetTexturePath().EndsWith("/contente_1.png", StringComparison.Ordinal), "filhote brincando usa animação contente");
             Expect(chick.Data.Stage == "filhote" && chick.Data.Growth == 30, "mudança de sprites preserva o crescimento do filhote");
             chick.Free();
         }
@@ -477,6 +715,7 @@ public static class StateTests
             var originalBytes = File.ReadAllBytes(fixture);
             var game = NewGame("legacy-import.json");
             Expect(game.ImportBackup(fixture), "importa fixture real da versão GDScript 1");
+            Expect(!game.Data.IsSleeping && game.GetSleepSecondsRemaining() == 0, "fixture legada sem campos de sono continua desperta");
             // Expect(game.Data.Name == "Pipoca" && game.Data.Stage == "adulto" && game.Data.Coins == 157, "migração mantém nome, fase e moedas originais");
             Expect(game.Data.Name == "Pipoca" && game.Data.Stage == "filhote" && game.Data.Coins == 157, "migração converte adulto para filhote e mantém nome e moedas");
             Expect(game.Data.Growth == 60 && game.Data.Warmth == 100, "migração mantém aquecimento e evolução completos");
@@ -570,8 +809,10 @@ public static class StateTests
         // Grava o caso inválido e confirma que a importação foi recusada.
         private void CheckInvalid(GameManager game, string path, JsonObject value, string description)
         {
+            string unchanged = Snapshot(game.Data);
             WriteJson(path, value);
             Expect(!game.ImportBackup(path), description);
+            Expect(Snapshot(game.Data) == unchanged, description + ": preserva o progresso atual");
         }
 
         // Sem backup válido, o arquivo corrompido só é substituído por ação explícita.

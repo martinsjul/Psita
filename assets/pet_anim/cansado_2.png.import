@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b8ftftsnf44cr"
-path="res://.godot/imported/contente.png-859fc098908e6eee37fe9ec6ffbf4e21.ctex"
+uid="uid://djh5ei3j47t2o"
+path="res://.godot/imported/cansado_2.png-b79936c0bbb3976b4829225d5bb9dbf4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/pets/contente.png"
-dest_files=["res://.godot/imported/contente.png-859fc098908e6eee37fe9ec6ffbf4e21.ctex"]
+source_file="res://assets/pet_anim/cansado_2.png"
+dest_files=["res://.godot/imported/cansado_2.png-b79936c0bbb3976b4829225d5bb9dbf4.ctex"]
 
 [params]
 
